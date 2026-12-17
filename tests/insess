@@ -1,0 +1,8 @@
+#!/bin/bash
+# Run a command as a user *inside* their graphical session (same cgroup/session and environment).
+u=${INSESS_USER:-tester}
+P=$(pgrep -u "$u" -x gnome-shell | head -1) || { echo "no gnome-shell for $u" >&2; exit 1; }
+CG=$(sed -n 's|^0::||p' /proc/$P/cgroup)
+echo $$ > /sys/fs/cgroup$CG/cgroup.procs
+mapfile -d '' E < /proc/$P/environ
+exec setpriv --reuid "$u" --regid "$u" --init-groups env -i "${E[@]}" "$@"

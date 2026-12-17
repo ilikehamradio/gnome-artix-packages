@@ -1,0 +1,6 @@
+.vm/
+out/
+*.pkg.tar.zst
+packages/*/src/
+packages/*/pkg/
+packages/*/gnome-session-sysvinit/

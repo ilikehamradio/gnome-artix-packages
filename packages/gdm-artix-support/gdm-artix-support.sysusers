@@ -1,0 +1,3 @@
+# GDM 49+ runs the greeter as a dedicated user. With systemd it is allocated
+# dynamically through userdb; on elogind it has to exist beforehand.
+u gdm-greeter -:gdm "GDM Greeter" /var/lib/gdm-greeter

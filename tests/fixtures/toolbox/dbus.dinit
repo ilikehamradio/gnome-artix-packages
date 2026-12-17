@@ -1,0 +1,4 @@
+# Written by the Artix Linux Toolbox. The session bus belongs to the login
+# session (/etc/profile.d/dbus-user-bus.sh); this only waits for it.
+type    = scripted
+command = /usr/local/lib/wait-session-bus

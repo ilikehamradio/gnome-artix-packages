@@ -1,0 +1,145 @@
+name: Watch upstream
+
+# Hourly: notices when the session leader fork or Artix's GNOME stack changes.
+#  - leader fork moved  -> opens a pull request that bumps the pinned commit
+#  - Artix packages moved -> re-runs the battery against them; a failure opens an issue
+
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  LEADER: https://github.com/ilikehamradio/gnome-session-sysvinit.git
+  # Artix packages whose updates could break the session.
+  WATCHED: gdm gnome-shell gnome-session mutter gnome-settings-daemon gnome-keyring xdg-desktop-portal-gnome elogind dinit dbus polkit pipewire wireplumber userspawn turnstile pambase gdm-dinit glib2
+
+jobs:
+  leader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bump the pinned leader commit
+        run: |
+          pkg=packages/gnome-session-sysvinit/PKGBUILD
+          pinned=$(sed -n 's/^_commit=//p' "$pkg")
+          head=$(git ls-remote "$LEADER" refs/heads/artix-gdm | cut -f1)
+          [ -n "$head" ] || { echo "could not read the leader branch"; exit 1; }
+          [ "$head" != "$pinned" ] || { echo "Leader unchanged ($pinned)."; exit 0; }
+          branch=bump-leader-${head:0:12}
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then echo "Bump already proposed."; exit 0; fi
+          git clone -q --filter=blob:none "$LEADER" /tmp/leader
+          ver=$(git -C /tmp/leader show "$head:meson.build" | sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" | head -n1)
+          date=$(TZ=UTC git -C /tmp/leader log -1 --format=%cd --date=format-local:%Y%m%d "$head")
+          new="$ver.$date"; old=$(sed -n 's/^pkgver=//p' "$pkg")
+          if [ "$new" = "$old" ]; then rel=$(( $(sed -n 's/^pkgrel=//p' "$pkg") + 1 )); else rel=1; fi
+          sed -i "s/^_commit=.*/_commit=$head/; s/^pkgver=.*/pkgver=$new/; s/^pkgrel=.*/pkgrel=$rel/" "$pkg"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b "$branch"
+          git commit -qam "gnome-session-sysvinit: update to ${head:0:12}"
+          git push -q origin "$branch"
+          {
+            echo "The session leader fork moved from \`${pinned:0:12}\` to \`${head:0:12}\`."
+            echo
+            echo '```'
+            git -C /tmp/leader log --oneline "$pinned..$head" 2>/dev/null | head -n 30
+            echo '```'
+            echo
+            echo "The VM battery was started for this branch; merge only when it is green."
+          } > /tmp/body.md
+          gh pr create --head "$branch" --base main --title "gnome-session-sysvinit: update to ${head:0:12}" --body-file /tmp/body.md
+          # Pull requests opened by the workflow token do not start workflows themselves.
+          gh workflow run build-test.yml --ref "$branch"
+
+  artix:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.versions.outputs.changed }}
+      hash: ${{ steps.versions.outputs.hash }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read Artix package versions
+        id: versions
+        run: |
+          mirror=$(sed -n 's/^Server = //p' tests/mirrorlist | head -n1)
+          : > versions.txt
+          for repo in system world galaxy; do
+            url=$(echo "$mirror" | sed "s/\$repo/$repo/; s/\$arch/x86_64/")
+            curl -fsSL --retry 3 "$url/$repo.db" -o "$repo.db"
+            tar -tf "$repo.db" | sed -n 's|/desc$||p' >> all.txt
+          done
+          for p in $WATCHED; do grep -E "^$p-[^-]+-[^-]+$" all.txt || true; done | sort > versions.txt
+          cat versions.txt
+          [ -s versions.txt ] || { echo "no versions read"; exit 1; }
+          echo "hash=$(sha256sum versions.txt | cut -c1-16)-$(sha256sum packages/*/PKGBUILD | sha256sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      - name: Already tested?
+        id: seen
+        uses: actions/cache/restore@v4
+        with:
+          path: versions.txt
+          key: tested-${{ steps.versions.outputs.hash }}
+          lookup-only: true
+      - id: changed
+        run: echo "changed=${{ steps.seen.outputs.cache-hit != 'true' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artix-versions
+          path: versions.txt
+
+  retest:
+    needs: artix
+    if: needs.artix.outputs.changed == 'true'
+    uses: ./.github/workflows/build-test.yml
+    permissions:
+      contents: write
+    secrets: inherit
+
+  record:
+    needs: [artix, retest]
+    if: always() && needs.artix.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: artix-versions
+      - name: Remember this combination as tested
+        if: needs.retest.result == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: versions.txt
+          key: tested-${{ needs.artix.outputs.hash }}
+      - name: Close the breakage issue
+        if: needs.retest.result == 'success'
+        run: |
+          n=$(gh issue list --state open --label artix-update-broke --json number --jq '.[0].number')
+          [ -z "$n" ] || gh issue close "$n" --comment "Passing again with the current Artix packages."
+      - name: Report breakage
+        if: needs.retest.result == 'failure'
+        run: |
+          gh label create artix-update-broke --color B60205 --description "An Artix update broke the battery" 2>/dev/null || true
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          {
+            echo "The VM battery failed after Artix's packages changed. Run: $run"
+            echo
+            echo "Versions under test:"
+            echo '```'; cat versions.txt; echo '```'
+            echo
+            echo "Each test job's artifact has the battery log, screenshots and the VM's syslog."
+            echo "The fix usually belongs in the leader fork (ilikehamradio/gnome-session-sysvinit, branch artix-gdm) or in packages/gdm-artix-support here."
+          } > /tmp/body.md
+          n=$(gh issue list --state open --label artix-update-broke --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/body.md
+          else gh issue create --title "Artix update broke the GNOME battery" --label artix-update-broke --body-file /tmp/body.md; fi

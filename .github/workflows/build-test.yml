@@ -1,0 +1,129 @@
+name: Build and test
+
+# Builds the packages in a clean Artix container, then installs them on a fresh
+# Artix dinit VM and runs the login/audio/USB/suspend/crash battery against
+# each user-service setup. Only a fully green run publishes to `staging`.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build packages
+        run: tests/build-packages.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: out/
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: userspawn, flavour: '' }
+          - { variant: userspawn, flavour: hostlike }
+          - { variant: userspawn, flavour: toolbox }
+          - { variant: userspawn, flavour: toolbox-old }
+          - { variant: userspawn, flavour: toolbox-old }
+          - { variant: turnstile, flavour: '' }
+    name: test (${{ matrix.variant }}${{ matrix.flavour && format(', {0}', matrix.flavour) || '' }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: out/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "No KVM on this runner; the VM will be emulated."
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils socat dosfstools openssh-client
+      - name: Run battery
+        run: |
+          [ -w /dev/kvm ] || export LAB_SLOW=6
+          tests/run.sh ${{ matrix.variant }} ${{ matrix.flavour }}
+      - name: Summary
+        if: always()
+        run: |
+          f=$(ls tests/.vm/*-battery.log 2>/dev/null | head -n1)
+          { echo '```'; [ -n "$f" ] && cat "$f" || echo "The battery did not run; see the provision log artifact."; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.variant }}${{ matrix.flavour && format('-{0}', matrix.flavour) || '' }}
+          path: |
+            tests/.vm/shots/
+            tests/.vm/*.log
+            tests/.vm/*.txt
+            tests/.vm/serial.log
+
+  staging:
+    # Packages that passed every variant, as a pacman repo for hands-on testing.
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: out/
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: gnome-artix.asc
+          sparse-checkout-cone-mode: false
+          path: src
+      - name: Sign the packages and the database
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          cd out
+          # Release assets cannot be symlinks; pacman asks for the plain names.
+          for n in db files; do rm -f "gnome-artix.$n"; cp "gnome-artix.$n.tar.gz" "gnome-artix.$n"; done
+          for f in ./*.pkg.tar.zst gnome-artix.db gnome-artix.files; do
+            gpg --batch --detach-sign --no-armor "$f"
+          done
+          # Check against the public key users are told to trust, not the secret one
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --quiet --import ../src/gnome-artix.asc
+          for f in ./*.sig; do gpg --batch --verify "$f" "${f%.sig}"; done
+      - name: Publish to the staging release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd out
+          gh release view staging >/dev/null 2>&1 ||
+            gh release create staging --prerelease --target "$GITHUB_SHA" --title "staging" \
+              --notes "Packages that passed the automated VM battery but have not been promoted. See the README for how to use this as a pacman repository."
+          # Packages first, database last, so the database never names a file that is not there yet.
+          gh release upload staging ./*.pkg.tar.zst ./*.pkg.tar.zst.sig --clobber
+          gh release upload staging gnome-artix.files gnome-artix.files.tar.gz gnome-artix.db.tar.gz --clobber
+          gh release upload staging gnome-artix.db gnome-artix.db.sig gnome-artix.files.sig --clobber

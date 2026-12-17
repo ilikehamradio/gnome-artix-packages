@@ -1,0 +1,17 @@
+#!/bin/sh
+# User dinit "dbus" service (see artix-toolbox.sh): the login session starts the
+# session bus (/etc/profile.d/dbus-user-bus.sh); this waits for it so pipewire
+# and wireplumber start after it. Never fails: without one (a text-console
+# login) they start without a session bus.
+bus=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus
+i=0
+while [ $i -lt 150 ]; do
+  if dbus-send --bus="unix:path=$bus" --dest=org.freedesktop.DBus --print-reply \
+       /org/freedesktop/DBus org.freedesktop.DBus.GetId >/dev/null 2>&1; then
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" dinitctl setenv DBUS_SESSION_BUS_ADDRESS || :
+    exit 0
+  fi
+  sleep 0.1
+  i=$((i + 1))
+done
+exit 0

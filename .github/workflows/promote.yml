@@ -1,0 +1,28 @@
+name: Promote staging to stable
+
+# Run by hand after testing the staging packages on a real machine.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Copy the staging assets to the stable release
+        run: |
+          mkdir out && cd out
+          gh release download staging
+          sha=$(gh release view staging --json targetCommitish --jq .targetCommitish)
+          gh release view stable >/dev/null 2>&1 ||
+            gh release create stable --target "$sha" --title "stable" \
+              --notes "Packages tested on real hardware. See the README for how to use this as a pacman repository."
+          gh release upload stable ./*.pkg.tar.zst ./*.pkg.tar.zst.sig --clobber
+          gh release upload stable gnome-artix.files gnome-artix.files.tar.gz gnome-artix.db.tar.gz --clobber
+          gh release upload stable gnome-artix.db gnome-artix.db.sig gnome-artix.files.sig --clobber

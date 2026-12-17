@@ -1,0 +1,58 @@
+# Maintainer: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
+# Based on Artix's gnome-session-sysvinit by capezotte <capezotte@artixlinux.org>
+
+pkgname=gnome-session-sysvinit
+_commit=bad9c8a30d610b5ae09bf487dd31387579325ce3
+pkgver=50.0.20261217
+pkgrel=4
+pkgdesc="Init agnostic GNOME session leader, with GDM support for Artix"
+url="https://github.com/ilikehamradio/gnome-session-sysvinit"
+arch=(x86_64)
+license=(GPL-2.0-or-later)
+depends=(
+  bash
+  dbus
+  elogind
+  glib2
+  gnome-session
+  libgcc
+  procps-ng
+)
+makedepends=(
+  git
+  meson
+)
+optdepends=(
+  'pipewire: audio'
+  'wireplumber: audio session manager'
+  'pipewire-pulse: PulseAudio clients'
+)
+provides=(gnome-session-leader)
+conflicts=(gnome-session-leader)
+source=("$pkgname::git+https://github.com/ilikehamradio/gnome-session-sysvinit.git#commit=$_commit")
+b2sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  printf '%s.%s' \
+    "$(sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" meson.build | head -n1)" \
+    "$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d)"
+}
+
+build() {
+  meson setup "$pkgname" build \
+    --prefix=/usr \
+    --libexecdir=lib \
+    --buildtype=plain \
+    --wrap-mode=nodownload
+  meson compile -C build
+}
+
+check() {
+  bash -n build/src/gnome-session-start
+  bash -n "$pkgname/src/sysvinit/gnome-session-stop"
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+}

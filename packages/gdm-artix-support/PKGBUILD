@@ -1,0 +1,43 @@
+# Maintainer: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
+
+pkgname=gdm-artix-support
+pkgver=1
+pkgrel=1
+pkgdesc="What GDM needs to run on Artix without systemd: greeter account and login session bus setup"
+url="https://github.com/ilikehamradio/gnome-artix-packages"
+arch=(any)
+license=(GPL-2.0-or-later)
+depends=(
+  bash
+  esysusers
+  etmpfiles
+  gdm
+  gnome-session-leader
+  pam
+  sed
+)
+install=gdm-artix-support.install
+source=(
+  gdm-artix-support.sysusers
+  gdm-artix-support.tmpfiles
+  gdm-artix-support.hook
+  gdm-artix-support-pam
+  session-bus.conf
+)
+b2sums=('48a115de738e77be4fdfc6606c0ccae084840bbfa2c5a4bac09b6dad4944ba579784ab5e1e83ec8cd0d27e174dcca20303b8a91af553772fde548a3d3a93293f'
+        'fe0c6e5b14a98421222cedf7c30407c2a5ad927468737f898b2f92da1701f72f796fedd80baeed75a08ffe16bf8dd440d6621c200afeee78ee48abf4d3e88050'
+        '0795d05221a44e70c8c4e6f82b8b4b144f552ae56e89e231aaf80989123f5ba01cfe41b7f51ab76d98aef87ddf6eb4e990615200659c1024e6077296437b9277'
+        '049773a962d6117eda484c0f14c8c7a1f3ad94f1ed8cb586802225cd0db28bb520a5c96546d818e1a26c6a3b78d77084510925094436172aa9e68b04957bb17e'
+        '013131bfe1a59da8d70cb47a5abacd4172d445916801ad58a62379243d11b8f11c2a870d101cbc74999e8edab1cd5d057d936770d64582da6cf9a2ef3e0986b0')
+
+check() {
+  bash -n gdm-artix-support-pam
+}
+
+package() {
+  install -Dm644 gdm-artix-support.sysusers "$pkgdir/usr/lib/sysusers.d/gdm-artix-support.conf"
+  install -Dm644 gdm-artix-support.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/gdm-artix-support.conf"
+  install -Dm644 gdm-artix-support.hook "$pkgdir/usr/share/libalpm/hooks/gdm-artix-support.hook"
+  install -Dm755 gdm-artix-support-pam "$pkgdir/usr/lib/gdm-artix-support/pam"
+  install -Dm644 session-bus.conf "$pkgdir/usr/lib/gdm-artix-support/session-bus.conf"
+}
