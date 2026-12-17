@@ -1,1 +1,3 @@
-d /var/lib/gdm-greeter 0700 gdm-greeter gdm -
+# Where GNOME 52's GDM answers lookups for its login screen accounts. GDM
+# does not create the directory itself when built for elogind.
+d /run/systemd/userdb 0755 root root -

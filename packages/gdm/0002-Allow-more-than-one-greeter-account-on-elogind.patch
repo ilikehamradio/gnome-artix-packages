@@ -1,0 +1,27 @@
+From: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
+Subject: [PATCH] Allow more than one greeter account on elogind
+
+Without userdb, GDM runs each greeter as a preallocated account: gdm-greeter,
+gdm-greeter-2, and so on. How many of those names it is willing to try comes
+from the size of the greeter UID range, which the elogind build sets to a
+single UID. A second greeter at the same time, which is what a remote login
+needs while the local login screen is up, then runs out of names and GDM
+aborts.
+
+Use the range systemd documents, as GDM 52 does. Only its size matters here;
+the UIDs themselves come from the preallocated accounts.
+
+--- a/meson.build
++++ b/meson.build
+@@ -85,8 +85,9 @@
+   elogind_dep = dependency('libelogind')
+   logind_dep = elogind_dep
+   have_userdb = false
+-  greeter_uid_min = 0
+-  greeter_uid_max = 0
++  # Not allocated from without userdb; bounds how many greeter accounts are tried.
++  greeter_uid_min = 60578
++  greeter_uid_max = 60705
+ endif
+ 
+ nologin_program = find_program('nologin', required: false)

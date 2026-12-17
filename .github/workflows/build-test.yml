@@ -1,8 +1,9 @@
 name: Build and test
 
 # Builds the packages in a clean Artix container, then installs them on a fresh
-# Artix dinit VM and runs the login/audio/USB/suspend/crash battery against
-# each user-service setup. Only a fully green run publishes to `staging`.
+# Artix VM for each init Artix offers and runs the login/audio/USB/suspend/crash/
+# remote login battery against each user-service setup. Only a fully green run
+# publishes to `staging`.
 
 on:
   push:
@@ -39,12 +40,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: userspawn, flavour: '' }
-          - { variant: userspawn, flavour: hostlike }
-          - { variant: userspawn, flavour: toolbox }
-          - { variant: userspawn, flavour: toolbox-old }
-          - { variant: turnstile, flavour: '' }
-    name: test (${{ matrix.variant }}${{ matrix.flavour && format(', {0}', matrix.flavour) || '' }})
+          - { init: dinit, variant: userspawn, flavour: '' }
+          - { init: dinit, variant: userspawn, flavour: hostlike }
+          - { init: dinit, variant: userspawn, flavour: toolbox }
+          - { init: dinit, variant: userspawn, flavour: toolbox-old }
+          - { init: dinit, variant: userspawn, flavour: remote }
+          - { init: dinit, variant: turnstile, flavour: '' }
+          - { init: openrc, variant: none, flavour: '' }
+          - { init: openrc, variant: turnstile, flavour: remote }
+          - { init: runit, variant: none, flavour: remote }
+          - { init: runit, variant: userspawn, flavour: '' }
+          - { init: s6, variant: none, flavour: remote }
+    name: test (${{ matrix.init }}, ${{ matrix.variant }}${{ matrix.flavour && format(', {0}', matrix.flavour) || '' }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -64,7 +71,7 @@ jobs:
       - name: Run battery
         run: |
           [ -w /dev/kvm ] || export LAB_SLOW=6
-          tests/run.sh ${{ matrix.variant }} ${{ matrix.flavour }}
+          tests/run.sh ${{ matrix.init }} ${{ matrix.variant }} ${{ matrix.flavour }}
       - name: Summary
         if: always()
         run: |
@@ -73,12 +80,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: results-${{ matrix.variant }}${{ matrix.flavour && format('-{0}', matrix.flavour) || '' }}
+          name: results-${{ matrix.init }}-${{ matrix.variant }}${{ matrix.flavour && format('-{0}', matrix.flavour) || '' }}
           path: |
             tests/.vm/shots/
             tests/.vm/*.log
             tests/.vm/*.txt
-            tests/.vm/serial.log
+            tests/.vm/serial-*.log
 
   staging:
     # Packages that passed every variant, as a pacman repo for hands-on testing.
@@ -105,8 +112,10 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
           cd out
           # Release assets cannot be symlinks; pacman asks for the plain names.
-          for n in db files; do rm -f "gnome-artix.$n"; cp "gnome-artix.$n.tar.gz" "gnome-artix.$n"; done
-          for f in ./*.pkg.tar.zst gnome-artix.db gnome-artix.files; do
+          for r in gnome-artix gnome-artix-remote; do
+            for n in db files; do rm -f "$r.$n"; cp "$r.$n.tar.gz" "$r.$n"; done
+          done
+          for f in ./*.pkg.tar.zst gnome-artix.db gnome-artix.files gnome-artix-remote.db gnome-artix-remote.files; do
             gpg --batch --detach-sign --no-armor "$f"
           done
           # Check against the public key users are told to trust, not the secret one
@@ -124,5 +133,7 @@ jobs:
               --notes "Packages that passed the automated VM battery but have not been promoted. See the README for how to use this as a pacman repository."
           # Packages first, database last, so the database never names a file that is not there yet.
           gh release upload staging ./*.pkg.tar.zst ./*.pkg.tar.zst.sig --clobber
-          gh release upload staging gnome-artix.files gnome-artix.files.tar.gz gnome-artix.db.tar.gz --clobber
-          gh release upload staging gnome-artix.db gnome-artix.db.sig gnome-artix.files.sig --clobber
+          for r in gnome-artix gnome-artix-remote; do
+            gh release upload staging "$r.files" "$r.files.tar.gz" "$r.db.tar.gz" --clobber
+            gh release upload staging "$r.db" "$r.db.sig" "$r.files.sig" --clobber
+          done

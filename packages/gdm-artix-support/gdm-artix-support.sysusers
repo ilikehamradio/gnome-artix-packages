@@ -1,3 +1,12 @@
-# GDM 49+ runs the greeter as a dedicated user. With systemd it is allocated
-# dynamically through userdb; on elogind it has to exist beforehand.
+# Used by /usr/lib/gdm-artix-support/accounts for GDM up to GNOME 51.
+#
+# GDM 49+ runs each greeter as a dedicated user. With systemd these are
+# allocated on the fly through userdb; without it they have to exist beforehand.
+# The first is the local login screen's. A remote login brings up another
+# greeter of its own until the user has logged in, so a few more are kept for
+# remote logins that are at the login screen at the same time.
 u gdm-greeter -:gdm "GDM Greeter" /var/lib/gdm-greeter
+u gdm-greeter-2 -:gdm "GDM Greeter" /run/gdm/home/gdm-greeter-2
+u gdm-greeter-3 -:gdm "GDM Greeter" /run/gdm/home/gdm-greeter-3
+u gdm-greeter-4 -:gdm "GDM Greeter" /run/gdm/home/gdm-greeter-4
+u gdm-greeter-5 -:gdm "GDM Greeter" /run/gdm/home/gdm-greeter-5

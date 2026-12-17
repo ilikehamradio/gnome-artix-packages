@@ -1,0 +1,63 @@
+#!/bin/sh
+# Turns a gnome-remote-desktop service on or off, whatever the init. This is
+# what GNOME Settings and grdctl end up calling where they would ask systemd
+# to start and enable a unit.
+#   gnome-remote-desktop-service <system|user|headless> <enable|disable>
+#
+#   system    remote login: the system service, started at boot (needs root)
+#   user      desktop sharing: a daemon in the caller's desktop session
+#   headless  the same for a headless session
+# The session leader starts the last two again at the next login for as long
+# as they stay enabled in the user's settings.
+mode=$1 action=$2
+svc=gnome-remote-desktop
+daemon=/usr/lib/gnome-remote-desktop-daemon
+
+usage() { echo "usage: $0 <system|user|headless> <enable|disable>" >&2; exit 2; }
+case "$action" in enable|disable) ;; *) usage ;; esac
+
+system_service() {
+    case "$(cat /proc/1/comm 2>/dev/null)" in
+    dinit)
+        if [ "$action" = enable ]; then dinitctl enable "$svc"
+        else dinitctl disable "$svc"; dinitctl stop "$svc"; fi ;;
+    runit)
+        if [ "$action" = enable ]; then ln -sfn "/etc/runit/sv/$svc" "/etc/runit/runsvdir/default/$svc"
+        else sv stop "$svc"; rm -f "/etc/runit/runsvdir/default/$svc"; fi ;;
+    s6-svscan)
+        if [ "$action" = enable ]; then s6 repository sync && s6 set enable "$svc" && s6 set commit && s6 live install && s6 live start "$svc"
+        else s6 live stop "$svc"; s6 set disable "$svc" && s6 set commit && s6 live install; fi ;;
+    *)
+        if [ -d /run/openrc ]; then
+            if [ "$action" = enable ]; then rc-update add "$svc" default && rc-service "$svc" start
+            else rc-service "$svc" stop; rc-update del "$svc" default; fi
+        else
+            echo "$0: no supported init found (dinit, OpenRC, runit, s6)" >&2
+            return 1
+        fi ;;
+    esac
+}
+
+# The caller's daemons that were started with exactly this argument ("" for
+# the desktop sharing one, which has none).
+session_daemons() {
+    for pid in $(pgrep -u "$(id -u)" -f "^$daemon"); do
+        [ "$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" = "$daemon${1:+ $1} " ] && echo "$pid"
+    done
+}
+session_service() {
+    if [ "$action" = disable ]; then
+        for pid in $(session_daemons "$1"); do kill "$pid"; done
+    elif [ -z "$(session_daemons "$1")" ]; then
+        # shellcheck disable=SC2086
+        setsid -f "$daemon" $1 >/dev/null 2>&1 </dev/null
+    fi
+    return 0
+}
+
+case "$mode" in
+    system) system_service >/dev/null ;;
+    user) session_service "" ;;
+    headless) session_service --headless ;;
+    *) usage ;;
+esac

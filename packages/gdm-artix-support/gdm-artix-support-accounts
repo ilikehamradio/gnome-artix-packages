@@ -1,0 +1,78 @@
+#!/bin/bash
+# Sets up (setup) or takes away (remove) what GDM needs to find the accounts
+# its login screens run as.
+#
+# Up to GNOME 51, a GDM built for elogind takes them from the user database, so
+# they are created here like any other system account.
+#
+# From GNOME 52, GDM makes them up while it runs and answers lookups for them
+# itself on a socket in /run/systemd/userdb. Accounts of the same name in
+# /etc/passwd would hide those, so they are removed, and elogind's NSS module,
+# which asks that socket, is added to /etc/nsswitch.conf.
+
+set -eu
+
+conf=/usr/lib/gdm-artix-support/greeter.sysusers
+state=/var/lib/gdm-artix-support
+nsswitch=/etc/nsswitch.conf
+names='gdm-greeter gdm-greeter-2 gdm-greeter-3 gdm-greeter-4 gdm-greeter-5'
+home=/var/lib/gdm-greeter
+
+gdm_allocates() {
+    grep -qa 'systemd/userdb/org.gnome.DisplayManager' /usr/bin/gdm 2>/dev/null
+}
+
+drop_accounts() {
+    for n in $names; do
+        grep -q "^$n:" /etc/passwd || continue
+        userdel -f "$n" >/dev/null 2>&1 ||
+            echo "gdm-artix-support: could not remove the account $n" >&2
+    done
+    rm -rf "$home"
+}
+
+nss_add() {
+    [ -f "$nsswitch" ] || return 0
+    mkdir -p "$state"
+    for db in passwd group shadow; do
+        grep -Eq "^$db:.*[[:space:]](elogind|systemd)([[:space:]]|\$)" "$nsswitch" && continue
+        grep -q "^$db:" "$nsswitch" || continue
+        # Group lists are merged, as elogind's documentation asks for.
+        case $db in
+            group) sed -i -E "s/^($db:.*[^[:space:]])[[:space:]]*\$/\1 [SUCCESS=merge] elogind/" "$nsswitch" ;;
+            *) sed -i -E "s/^($db:.*[^[:space:]])[[:space:]]*\$/\1 elogind/" "$nsswitch" ;;
+        esac
+        echo "$db" >> "$state/nsswitch"
+    done
+}
+
+nss_remove() {
+    [ -f "$state/nsswitch" ] && [ -f "$nsswitch" ] || return 0
+    while read -r db; do
+        sed -i -E "/^$db:/ s/([[:space:]]+\[SUCCESS=merge\])?[[:space:]]+elogind([[:space:]]|\$)/\2/" "$nsswitch"
+    done < "$state/nsswitch"
+    rm -f "$state/nsswitch"
+    rmdir "$state" 2>/dev/null || :
+}
+
+setup() {
+    if gdm_allocates; then
+        drop_accounts
+        nss_add
+        mkdir -p /run/systemd/userdb
+    else
+        esysusers "$conf"
+        install -d -m 700 -o gdm-greeter -g gdm "$home"
+    fi
+}
+
+remove() {
+    drop_accounts
+    nss_remove
+}
+
+case "${1:-}" in
+    setup) setup ;;
+    remove) remove ;;
+    *) echo "usage: $0 setup|remove" >&2; exit 2 ;;
+esac

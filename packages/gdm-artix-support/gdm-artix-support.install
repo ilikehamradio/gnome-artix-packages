@@ -1,5 +1,5 @@
 post_install() {
-  esysusers /usr/lib/sysusers.d/gdm-artix-support.conf
+  /usr/lib/gdm-artix-support/accounts setup
   etmpfiles --create /usr/lib/tmpfiles.d/gdm-artix-support.conf
   /usr/lib/gdm-artix-support/pam apply
 }
@@ -10,4 +10,5 @@ post_upgrade() {
 
 pre_remove() {
   /usr/lib/gdm-artix-support/pam remove
+  /usr/lib/gdm-artix-support/accounts remove
 }

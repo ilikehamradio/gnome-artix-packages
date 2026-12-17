@@ -1,0 +1,279 @@
+From: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
+Subject: [PATCH] Remote login without systemd
+
+Three things stand between gnome-remote-desktop's remote login and a system
+that has elogind in place of systemd:
+
+ - The system and handover daemons are only built when libsystemd is found.
+   They use nothing but its sd-login API, which libelogind provides.
+ - Turning the service on and off, from Settings or grdctl, is done by asking
+   systemd to start and enable a unit. Hand that to a helper script that
+   knows the init in use (gnome-remote-desktop-service).
+ - Settings shows remote login as on only while the systemd unit is active.
+   Watch the bus name the system daemon owns while it runs instead.
+
+Also lets root toggle the service without going through pkexec, which needs
+a terminal or a graphical session to ask in.
+
+diff --git a/meson.build b/meson.build
+index fff997b..03959e0 100644
+--- a/meson.build
++++ b/meson.build
+@@ -28,7 +28,7 @@ gio_unix_dep = dependency('gio-unix-2.0')
+ libei_dep = dependency('libei-1.0', version: libei_req)
+ libnotify_dep = dependency('libnotify')
+ libsecret_dep = dependency('libsecret-1')
+-libsystemd_dep = dependency('libsystemd', required: false)
++libsystemd_dep = dependency('libelogind')
+ krb5_dep = dependency('krb5')
+ pipewire_dep = dependency('libpipewire-0.3', version: '>= 1.2.0')
+ systemd_dep = dependency('systemd', required: get_option('systemd'))
+diff --git a/src/grd-configuration.c b/src/grd-configuration.c
+index d48b40c..d650c65 100644
+--- a/src/grd-configuration.c
++++ b/src/grd-configuration.c
+@@ -62,7 +62,7 @@ struct _GrdConfiguration
+   GrdDBusRemoteDesktopConfigurationRdpServer *configuration_rdp_server;
+   unsigned int own_name_source_id;
+ 
+-  GDBusProxy *unit_proxy;
++  guint service_watch_id;
+   GrdSystemdUnitActiveState unit_state;
+ 
+   unsigned int timeout_source_id;
+@@ -123,44 +123,41 @@ grd_configuration_init (GrdConfiguration *app)
+ {
+ }
+ 
++/* Without systemd there is no unit whose state could be watched. The system
++ * daemon owns a well-known bus name for as long as it runs, which says the
++ * same. */
+ static void
+-on_unit_active_state_changed (GrdConfiguration *configuration)
++on_system_daemon_appeared (GDBusConnection *connection,
++                           const char      *name,
++                           const char      *name_owner,
++                           gpointer         user_data)
+ {
+-  if (!grd_systemd_unit_get_active_state (configuration->unit_proxy,
+-                                          &configuration->unit_state,
+-                                          NULL))
+-    return;
++  GrdConfiguration *configuration = user_data;
+ 
++  configuration->unit_state = GRD_SYSTEMD_UNIT_ACTIVE_STATE_ACTIVE;
+   g_object_notify (G_OBJECT (configuration->settings), "rdp-enabled");
+ }
+ 
+ static void
+-watch_grd_system_unit_active_state (GrdConfiguration *configuration)
++on_system_daemon_vanished (GDBusConnection *connection,
++                           const char      *name,
++                           gpointer         user_data)
+ {
+-  GDBusProxy *unit_proxy = NULL;
+-  g_autoptr (GError) error = NULL;
+-
+-  if (!grd_systemd_get_unit (G_BUS_TYPE_SYSTEM,
+-                             GRD_SYSTEMD_SERVICE,
+-                             &unit_proxy,
+-                             &error))
+-    {
+-      g_warning ("Could not load %s: %s",
+-                 GRD_SYSTEMD_SERVICE, error->message);
+-      return;
+-    }
+-
+-  grd_systemd_unit_get_active_state (unit_proxy,
+-                                     &configuration->unit_state,
+-                                     NULL);
++  GrdConfiguration *configuration = user_data;
+ 
+-  g_signal_connect_object (G_OBJECT (unit_proxy),
+-                           "g-properties-changed",
+-                           G_CALLBACK (on_unit_active_state_changed),
+-                           configuration,
+-                           G_CONNECT_SWAPPED);
++  configuration->unit_state = GRD_SYSTEMD_UNIT_ACTIVE_STATE_INACTIVE;
++  g_object_notify (G_OBJECT (configuration->settings), "rdp-enabled");
++}
+ 
+-  configuration->unit_proxy = unit_proxy;
++static void
++watch_grd_system_unit_active_state (GrdConfiguration *configuration)
++{
++  configuration->service_watch_id =
++    g_bus_watch_name (G_BUS_TYPE_SYSTEM, "org.gnome.RemoteDesktop",
++                      G_BUS_NAME_WATCHER_FLAGS_NONE,
++                      on_system_daemon_appeared,
++                      on_system_daemon_vanished,
++                      configuration, NULL);
+ }
+ 
+ static gboolean
+@@ -691,7 +688,7 @@ grd_configuration_shutdown (GApplication *application)
+   g_clear_object (&configuration->authority);
+ 
+   g_clear_object (&configuration->settings);
+-  g_clear_object (&configuration->unit_proxy);
++  g_clear_handle_id (&configuration->service_watch_id, g_bus_unwatch_name);
+ 
+   g_dbus_interface_skeleton_unexport (
+     G_DBUS_INTERFACE_SKELETON (configuration->configuration_rdp_server));
+diff --git a/src/grd-enable-service.c b/src/grd-enable-service.c
+index 5c98c71..fbd7a83 100644
+--- a/src/grd-enable-service.c
++++ b/src/grd-enable-service.c
+@@ -102,96 +102,62 @@ get_systemd_unit_info (GrdRuntimeMode   runtime_mode,
+     }
+ }
+ 
++/* Without systemd there is no unit to start over D-Bus. A helper that knows
++ * the init in use does it instead; see gnome-remote-desktop-service. */
+ static gboolean
+-enable_systemd_unit (GrdRuntimeMode   runtime_mode,
+-                     GError         **error)
++run_service_helper (GrdRuntimeMode   runtime_mode,
++                    const char      *action,
++                    GError         **error)
+ {
+-  g_autoptr (GDBusConnection) connection = NULL;
+-  g_autoptr (GVariant) reply = NULL;
+-  GBusType bus_type;
+-  const char *unit;
++  const char *mode;
++  g_autofree char *error_output = NULL;
++  int wait_status;
+ 
+-  get_systemd_unit_info (runtime_mode, &bus_type, &unit);
++  switch (runtime_mode)
++    {
++    case GRD_RUNTIME_MODE_HEADLESS:
++      mode = "headless";
++      break;
++    case GRD_RUNTIME_MODE_SYSTEM:
++      mode = "system";
++      break;
++    case GRD_RUNTIME_MODE_SCREEN_SHARE:
++      mode = "user";
++      break;
++    default:
++      g_assert_not_reached ();
++    }
+ 
+-  connection = g_bus_get_sync (bus_type, NULL, error);
+-  if (!connection)
+-    return FALSE;
++  const char *argv[] = {
++    GRD_LIBEXEC_DIR "/gnome-remote-desktop-service", mode, action, NULL
++  };
+ 
+-  reply = g_dbus_connection_call_sync (connection,
+-                                       "org.freedesktop.systemd1",
+-                                       "/org/freedesktop/systemd1",
+-                                       "org.freedesktop.systemd1.Manager",
+-                                       "StartUnit",
+-                                       g_variant_new ("(ss)",
+-                                                      unit, "replace"),
+-                                       NULL,
+-                                       G_DBUS_CALL_FLAGS_NO_AUTO_START,
+-                                       -1, NULL, error);
+-  if (!reply)
++  if (!g_spawn_sync (NULL, (char **) argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL,
++                     NULL, NULL, NULL, &error_output, &wait_status, error))
+     return FALSE;
+ 
+-  reply = g_dbus_connection_call_sync (connection,
+-                                       "org.freedesktop.systemd1",
+-                                       "/org/freedesktop/systemd1",
+-                                       "org.freedesktop.systemd1.Manager",
+-                                       "EnableUnitFiles",
+-                                       g_variant_new ("(^asbb)",
+-                                                      (const char*[])
+-                                                      { unit, NULL },
+-                                                      FALSE, FALSE),
+-                                       (GVariantType *) "(ba(sss))",
+-                                       G_DBUS_CALL_FLAGS_NONE,
+-                                       -1,
+-                                       NULL,
+-                                       error);
+-
+-  return reply != NULL;
++  if (!g_spawn_check_wait_status (wait_status, error))
++    {
++      if (error_output && *error_output)
++        g_prefix_error (error, "%s: ", g_strstrip (error_output));
++      return FALSE;
++    }
++
++  return TRUE;
++}
++
++static gboolean
++enable_systemd_unit (GrdRuntimeMode   runtime_mode,
++                     GError         **error)
++{
++  return run_service_helper (runtime_mode, "enable", error);
+ }
+ 
+ static gboolean
+ disable_systemd_unit (GrdRuntimeMode   runtime_mode,
+                       GError         **error)
+ {
+-  g_autoptr (GDBusConnection) connection = NULL;
+-  g_autoptr (GVariant) reply = NULL;
+-  GBusType bus_type;
+-  const char *unit;
+-
+-  get_systemd_unit_info (runtime_mode, &bus_type, &unit);
+-
+-  connection = g_bus_get_sync (bus_type, NULL, error);
+-  if (!connection)
+-    return FALSE;
+-
+-  reply = g_dbus_connection_call_sync (connection,
+-                                       "org.freedesktop.systemd1",
+-                                       "/org/freedesktop/systemd1",
+-                                       "org.freedesktop.systemd1.Manager",
+-                                       "StopUnit",
+-                                       g_variant_new ("(ss)",
+-                                                      unit, "replace"),
+-                                       NULL,
+-                                       G_DBUS_CALL_FLAGS_NO_AUTO_START,
+-                                       -1, NULL, error);
+-  if (!reply)
+-    return FALSE;
+-
+-  reply = g_dbus_connection_call_sync (connection,
+-                                       "org.freedesktop.systemd1",
+-                                       "/org/freedesktop/systemd1",
+-                                       "org.freedesktop.systemd1.Manager",
+-                                       "DisableUnitFiles",
+-                                       g_variant_new ("(^asb)",
+-                                                      (const char*[])
+-                                                      { unit, NULL },
+-                                                      FALSE),
+-                                       (GVariantType *) "(a(sss))",
+-                                       G_DBUS_CALL_FLAGS_NONE,
+-                                       -1,
+-                                       NULL,
+-                                       error);
+-
+-  return reply != NULL;
++  return run_service_helper (runtime_mode, "disable", error);
+ }
+ 
+ static void
+diff --git a/src/grd-utils.c b/src/grd-utils.c
+index 45a5b53..3d1d06d 100644
+--- a/src/grd-utils.c
++++ b/src/grd-utils.c
+@@ -362,7 +362,7 @@ grd_toggle_systemd_unit (GrdRuntimeMode   runtime_mode,
+ 
+   builder = g_strv_builder_new ();
+ 
+-  if (runtime_mode == GRD_RUNTIME_MODE_SYSTEM)
++  if (runtime_mode == GRD_RUNTIME_MODE_SYSTEM && geteuid () != 0)
+     g_strv_builder_add (builder, "pkexec");
+ 
+   g_strv_builder_add (builder,

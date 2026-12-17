@@ -1,0 +1,15 @@
+// Lets the remote login service configure and enable itself, and ask GDM for
+// the displays remote logins run on. The stock rule identifies the service by
+// its systemd unit; without systemd, its dedicated account has to do.
+
+polkit.addRule(function(action, subject) {
+  if (subject.user !== "gnome-remote-desktop")
+    return polkit.Result.NOT_HANDLED;
+
+  if (action.id === "org.gnome.remotedesktop.enable-system-daemon" ||
+      action.id === "org.gnome.remotedesktop.configure-system-daemon" ||
+      action.id === "org.gnome.displaymanager.displayfactory.manage-user-displays")
+    return polkit.Result.YES;
+
+  return polkit.Result.NOT_HANDLED;
+});
