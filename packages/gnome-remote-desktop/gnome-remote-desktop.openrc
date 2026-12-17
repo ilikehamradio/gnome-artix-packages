@@ -1,0 +1,10 @@
+#!/usr/bin/openrc-run
+
+description="GNOME Remote Desktop: remote login through GDM"
+supervisor=supervise-daemon
+command="/usr/lib/gnome-remote-desktop-system"
+
+depend() {
+    need dbus
+    after display-manager
+}

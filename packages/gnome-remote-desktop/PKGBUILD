@@ -1,0 +1,149 @@
+# Maintainer: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
+# Artix's gnome-remote-desktop package, built with the remote login service
+# that Artix leaves out. Based on https://gitea.artixlinux.org/packages/gnome-remote-desktop
+# Artix maintainers:
+# Maintainer: Fabian Bornschein <fabiscafe@archlinux.org>
+# Maintainer: Jan Alexander Steffens (heftig) <heftig@archlinux.org>
+
+pkgname=gnome-remote-desktop
+pkgver=51.1
+pkgrel=1.1
+pkgdesc="GNOME Remote Desktop server, with remote login through GDM on elogind"
+url="https://gitlab.gnome.org/GNOME/gnome-remote-desktop"
+arch=(x86_64)
+license=(GPL-2.0-or-later)
+depends=(
+  cairo
+  dconf
+  freerdp
+  fuse3
+  glib2
+  glibc
+  krb5
+  libdrm
+  libei
+  libelogind
+  libepoxy
+  libfdk-aac
+  libgcc
+  libnotify
+  libpipewire
+  libsecret
+  libva
+  libvncserver
+  libxkbcommon
+  opus
+  pipewire
+  polkit
+  procps-ng
+  tpm2-tss
+  util-linux
+  vulkan-icd-loader
+)
+makedepends=(
+  asciidoc
+  elogind
+  ffnvcodec-headers
+  git
+  glib2-devel
+  meson
+  vulkan-headers
+)
+optdepends=(
+  'gdm: remote login'
+  'gdm-artix-support: remote login'
+)
+groups=(gnome)
+source=(
+  "git+$url.git#tag=${pkgver/[a-z]/.&}"
+  0001-Lock-user-account.patch
+  0002-Remote-login-without-systemd.patch
+  gnome-remote-desktop-service
+  gnome-remote-desktop-system
+  gnome-remote-desktop.rules
+  gnome-remote-desktop.dinit
+  gnome-remote-desktop.openrc
+  gnome-remote-desktop.runit
+  gnome-remote-desktop.s6
+  gnome-remote-desktop.s6-log
+)
+b2sums=('SKIP'
+        '11fd01261925345e6e918b7525d107abf9fcf41d58fdc3701d05d0f36f8d77876b1df2bc31d318e83bf371818a993264c0def15a4b490196598922cb820f4389'
+        '32760769b524c056f94a2dc25aa2c45bf91612d29dfe54117cdb20c2aac2dd40611913cee81977a3ea1c82b37966f4788d117df434d5f6fb55ba323c6609f696'
+        '2d1a8a8632bb2d37d0d998650535fe0a5a81840cd33b6c273e110656da50075084d8e91f03a5112300d64df30d7e51b93483139c955c53a1a9d1a45f36f22e9f'
+        '7215a76f7c46ffc4ec4a2153ced048a1e19be627de06cc8b08febb2cbf1f3bb3eb67ce97124094bc3971dd13b68ecd3ba163649724e14dbba1b71122083c6296'
+        '89402f7a11fdd44511300df0719bd1da9902dc43bdbb06443345ec4a002c3cc89b98eca37066c919905b676e08d313efdfc040ca52c81e8beaa1d230316c9b82'
+        '508919c0fd97e5ee21f881cbd9ea95c032cdc6f1fa58f9db7a32ef2c3fc5f11ddb9b777eb897c8c2568d03fae58ecd0b892efc4f3ef28f161d9d2871580a2f3e'
+        'afbdae01a8886a33e4300fda1bebf31fcc4492d07803340c217c9b8b1c298c593ac09f6be1c04ab1ca616e1988c1790826e9a2e350c0b03cbf129f51de6d7712'
+        '1208368026177965d1cc8afd3ad06a50e27a99816d085c11b58f34955393c090618d669e877af336f551c5fe0f8d207e01129418bf44cba2b2376e26eb390d5d'
+        '1a6e91617bf514ed228aa988d4c742456f4cbfe60207f648b493d449cb7f53e469fc44da033792b3e416d73eda6c05eb48f75ab20d4ac7e4627b28f8d81671f1'
+        '855282cf919f6e9283601068c3c251a1b38fa976bff846fdd6beddcfd2ea0f1088977d0d6b56343791c27cd28591cf9189d21e0f2b32d97f5ad1cf94caeec421')
+
+prepare() {
+  cd $pkgname
+  git apply -3 ../0001-Lock-user-account.patch
+  git apply -3 ../0002-Remote-login-without-systemd.patch
+}
+
+build() {
+  local meson_options=(
+    -D systemd=false
+    -D systemd_sysusers_dir=/usr/lib/sysusers.d
+    -D systemd_tmpfiles_dir=/usr/lib/tmpfiles.d
+    -D tests=false
+    -D vnc=true
+  )
+
+  meson setup $pkgname build \
+    --prefix=/usr \
+    --libexecdir=lib \
+    --buildtype=plain \
+    --wrap-mode=nodownload \
+    -D b_pie=true \
+    "${meson_options[@]}"
+  meson compile -C build
+}
+
+check() {
+  sh -n gnome-remote-desktop-service
+  sh -n gnome-remote-desktop-system
+  # The remote login daemons must have been built, and not against systemd.
+  build/src/gnome-remote-desktop-daemon --help | grep -q -e --handover
+  ! ldd build/src/gnome-remote-desktop-daemon | grep -q libsystemd
+}
+
+package() {
+  meson install -C build --no-rebuild --destdir "$pkgdir"
+
+  # With systemd support off, meson leaves out everything that sits next to
+  # the unit files. Remote login needs the parts that are not units.
+  local data=$pkgname/data user=gnome-remote-desktop f
+  _fill() { sed "s|@GRD_USERNAME@|$user|g; s|@libexecdir@|/usr/lib|g; s|@bindir@|/usr/bin|g; /^SystemdService=/d" "$1"; }
+  for f in configure-system-daemon enable-system-daemon; do
+    _fill "$data/org.gnome.remotedesktop.$f.policy.in" |
+      install -Dm644 /dev/stdin "$pkgdir/usr/share/polkit-1/actions/org.gnome.remotedesktop.$f.policy"
+  done
+  _fill "$data/org.gnome.RemoteDesktop.Configuration.service.in" |
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/dbus-1/system-services/org.gnome.RemoteDesktop.Configuration.service"
+  install -Dm644 gnome-remote-desktop.rules "$pkgdir/usr/share/polkit-1/rules.d/20-gnome-remote-desktop.rules"
+
+  install -Dm755 gnome-remote-desktop-service "$pkgdir/usr/lib/gnome-remote-desktop-service"
+  install -Dm755 gnome-remote-desktop-system "$pkgdir/usr/lib/gnome-remote-desktop-system"
+
+  # The remote login service, for each init Artix offers
+  install -Dm644 gnome-remote-desktop.dinit "$pkgdir/etc/dinit.d/gnome-remote-desktop"
+  install -Dm755 gnome-remote-desktop.openrc "$pkgdir/etc/init.d/gnome-remote-desktop"
+  install -Dm755 gnome-remote-desktop.runit "$pkgdir/etc/runit/sv/gnome-remote-desktop/run"
+  local s6=$pkgdir/etc/s6/sv/gnome-remote-desktop
+  install -Dm755 gnome-remote-desktop.s6 "$s6-srv/run"
+  echo longrun | install -Dm644 /dev/stdin "$s6-srv/type"
+  echo gnome-remote-desktop-log | install -Dm644 /dev/stdin "$s6-srv/producer-for"
+  install -Dm644 /dev/null "$s6-srv/dependencies.d/dbus"
+  install -Dm755 gnome-remote-desktop.s6-log "$s6-log/run"
+  echo longrun | install -Dm644 /dev/stdin "$s6-log/type"
+  echo 3 | install -Dm644 /dev/stdin "$s6-log/notification-fd"
+  echo gnome-remote-desktop-srv | install -Dm644 /dev/stdin "$s6-log/consumer-for"
+  echo gnome-remote-desktop | install -Dm644 /dev/stdin "$s6-log/pipeline-name"
+}
+
+# vim:set sw=2 sts=-1 et:

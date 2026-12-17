@@ -1,0 +1,6 @@
+# GNOME 52's GDM answers lookups for its login screen accounts on a socket in
+# /run/systemd/userdb, and gives up for good if the directory is not there when
+# it starts. A GDM built for elogind does not create it. The tmpfiles entry
+# also does, but not every init has run tmpfiles by the time GDM starts; device
+# setup comes before GDM on all of them.
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="tty0", RUN+="/usr/bin/mkdir -p /run/systemd/userdb"

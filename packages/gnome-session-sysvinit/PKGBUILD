@@ -2,9 +2,9 @@
 # Based on Artix's gnome-session-sysvinit by capezotte <capezotte@artixlinux.org>
 
 pkgname=gnome-session-sysvinit
-_commit=bad9c8a30d610b5ae09bf487dd31387579325ce3
+_commit=4752c18e5bb5c372205ff3d601009f5383deda46
 pkgver=50.0.20261217
-pkgrel=4
+pkgrel=5
 pkgdesc="Init agnostic GNOME session leader, with GDM support for Artix"
 url="https://github.com/ilikehamradio/gnome-session-sysvinit"
 arch=(x86_64)

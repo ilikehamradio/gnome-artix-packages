@@ -1,0 +1,6 @@
+type            = process
+command         = /usr/lib/gnome-remote-desktop-system
+restart         = true
+smooth-recovery = true
+depends-on      = dbus
+after           = gdm

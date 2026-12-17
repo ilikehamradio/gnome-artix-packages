@@ -1,43 +1,59 @@
 # Maintainer: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
 
 pkgname=gdm-artix-support
-pkgver=1
+pkgver=2
 pkgrel=1
-pkgdesc="What GDM needs to run on Artix without systemd: greeter account and login session bus setup"
+pkgdesc="What GDM needs to run on Artix without systemd: login screen accounts, session bus setup and recovery after a GDM restart"
 url="https://github.com/ilikehamradio/gnome-artix-packages"
 arch=(any)
 license=(GPL-2.0-or-later)
 depends=(
   bash
+  elogind
   esysusers
   etmpfiles
   gdm
   gnome-session-leader
   pam
   sed
+  shadow
 )
 install=gdm-artix-support.install
 source=(
   gdm-artix-support.sysusers
   gdm-artix-support.tmpfiles
+  gdm-artix-support.rules
   gdm-artix-support.hook
+  gdm-artix-support-accounts.hook
   gdm-artix-support-pam
+  gdm-artix-support-accounts
+  gdm-artix-support-recover
   session-bus.conf
 )
-b2sums=('48a115de738e77be4fdfc6606c0ccae084840bbfa2c5a4bac09b6dad4944ba579784ab5e1e83ec8cd0d27e174dcca20303b8a91af553772fde548a3d3a93293f'
-        'fe0c6e5b14a98421222cedf7c30407c2a5ad927468737f898b2f92da1701f72f796fedd80baeed75a08ffe16bf8dd440d6621c200afeee78ee48abf4d3e88050'
+b2sums=('d4fd4670f2a93a6586d778376b740dafe9e8a849dde6c6abb3faf1415ac58c896462c13bf460869f6250bf2911bf1a30fd6e8ab23e8670acf3ac43140f564dec'
+        '3ddd43d5b88cfb7d41c7e5b8431478d8db612c1ed407ff6c41a623fb4b8b8c1e3794fe9a0680510a93044051a6ac9298b8de576464ef6fd09a7cf6d2886ab57b'
+        '4f6800d167f72eab79dd32d14a73eaa648cfe345f3c2984d759232d42d3dfb0342def69107effd66e199ea5d64841a905517b9988947a3ac965c6420e2f391b7'
         '0795d05221a44e70c8c4e6f82b8b4b144f552ae56e89e231aaf80989123f5ba01cfe41b7f51ab76d98aef87ddf6eb4e990615200659c1024e6077296437b9277'
-        '049773a962d6117eda484c0f14c8c7a1f3ad94f1ed8cb586802225cd0db28bb520a5c96546d818e1a26c6a3b78d77084510925094436172aa9e68b04957bb17e'
+        '6e032a9b7a65a16d8697104d75b6ec7298c74a42289455e79990406e50aa9af893470128cab71e3cae68a390a7a4e0c3ce85e7656cda3fcd15a797db0dd05fb9'
+        '4363dbf12a1ab1fdb717c93681a94070920bdbceaede3fa2150c249435c4eb8886d516a674ee1191cc674a4e7f782c9f8ccbb8aaf943293477b98fbdad69ee4d'
+        '3e6cfdd41c50e4aad0c160c44492cbc117e10d2a841db2b6e0f502b15c7f8453211e621c8484baa0fa6800766b45b191169cc0bb081f8a5da78ce1074f8b622a'
+        '13ba6ddd726408ab4e97a4c16eba3dde37aa1ecef30660f6f509492a3a9d3a0adca1a3b4ac958ec0de3299452530a180088199826a629710d7ff60b70df5ed7a'
         '013131bfe1a59da8d70cb47a5abacd4172d445916801ad58a62379243d11b8f11c2a870d101cbc74999e8edab1cd5d057d936770d64582da6cf9a2ef3e0986b0')
 
 check() {
   bash -n gdm-artix-support-pam
+  bash -n gdm-artix-support-accounts
+  bash -n gdm-artix-support-recover
 }
 
 package() {
-  install -Dm644 gdm-artix-support.sysusers "$pkgdir/usr/lib/sysusers.d/gdm-artix-support.conf"
+  install -Dm644 gdm-artix-support.sysusers "$pkgdir/usr/lib/gdm-artix-support/greeter.sysusers"
   install -Dm644 gdm-artix-support.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/gdm-artix-support.conf"
+  install -Dm644 gdm-artix-support.rules "$pkgdir/usr/lib/udev/rules.d/69-gdm-artix-support.rules"
   install -Dm644 gdm-artix-support.hook "$pkgdir/usr/share/libalpm/hooks/gdm-artix-support.hook"
   install -Dm755 gdm-artix-support-pam "$pkgdir/usr/lib/gdm-artix-support/pam"
+  install -Dm755 gdm-artix-support-accounts "$pkgdir/usr/lib/gdm-artix-support/accounts"
+  install -Dm755 gdm-artix-support-recover "$pkgdir/usr/lib/gdm-artix-support/recover"
+  install -Dm644 gdm-artix-support-accounts.hook "$pkgdir/usr/share/libalpm/hooks/gdm-artix-support-accounts.hook"
   install -Dm644 session-bus.conf "$pkgdir/usr/lib/gdm-artix-support/session-bus.conf"
 }

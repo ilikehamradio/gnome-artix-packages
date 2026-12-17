@@ -24,5 +24,7 @@ jobs:
             gh release create stable --target "$sha" --title "stable" \
               --notes "Packages tested on real hardware. See the README for how to use this as a pacman repository."
           gh release upload stable ./*.pkg.tar.zst ./*.pkg.tar.zst.sig --clobber
-          gh release upload stable gnome-artix.files gnome-artix.files.tar.gz gnome-artix.db.tar.gz --clobber
-          gh release upload stable gnome-artix.db gnome-artix.db.sig gnome-artix.files.sig --clobber
+          for r in gnome-artix gnome-artix-remote; do
+            gh release upload stable "$r.files" "$r.files.tar.gz" "$r.db.tar.gz" --clobber
+            gh release upload stable "$r.db" "$r.db.sig" "$r.files.sig" --clobber
+          done

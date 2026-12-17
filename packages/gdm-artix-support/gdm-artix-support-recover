@@ -1,0 +1,61 @@
+#!/bin/bash
+# Run by pam_exec as the first session step of GDM's PAM stacks (see
+# /usr/lib/gdm-artix-support/pam). Picks up after a GDM that died.
+#
+# With systemd a dying GDM takes its sessions with it. Here they survive, and
+# the restarted GDM does not know about them:
+#
+#  - A greeter of the old GDM would keep running behind the new one. When a
+#    greeter starts, leftover ones on its seat are ended.
+#  - A desktop of the old GDM is still running, but the login screen would only
+#    offer to force-stop it. When its owner logs in again, they are switched
+#    back to it, unlocked, and the new login stops here.
+#
+# "Of the old GDM" means the session was opened by a GDM worker whose GDM is no
+# longer its parent. Sessions the running GDM knows about are left to it.
+#
+# Exit status: 1 only when the user was returned to their desktop, which makes
+# PAM abandon the new login. Anything else is 0, so a problem in here can never
+# keep someone from logging in.
+
+[ "$PAM_TYPE" = open_session ] || exit 0
+# Remote logins have no seat and nothing to switch to.
+[ -z "$PAM_RHOST" ] || exit 0
+command -v loginctl >/dev/null 2>&1 || exit 0
+
+seat=${XDG_SEAT:-seat0}
+# pam_exec's parent is the GDM worker for this login; its parent is GDM.
+gdm=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')
+[ -n "$gdm" ] || exit 0
+
+prop() { loginctl show-session "$1" -p "$2" --value 2>/dev/null; }
+left_behind() {
+    local leader parent
+    leader=$(prop "$1" Leader)
+    [ -n "$leader" ] || return 1
+    parent=$(ps -o ppid= -p "$leader" 2>/dev/null | tr -d ' ')
+    [ -n "$parent" ] && [ "$parent" != "$gdm" ]
+}
+
+for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+    [ "$(prop "$s" Seat)" = "$seat" ] || continue
+    left_behind "$s" || continue
+    case "$PAM_SERVICE" in
+        gdm-launch-environment)
+            [ "$(prop "$s" Class)" = greeter ] || continue
+            logger -t gdm-artix-support "ending greeter session $s left behind by a previous GDM"
+            loginctl terminate-session "$s" 2>/dev/null
+            ;;
+        *)
+            [ "$(prop "$s" Class)" = user ] || continue
+            [ "$(prop "$s" Name)" = "$PAM_USER" ] || continue
+            case "$(prop "$s" Type)" in wayland|x11) ;; *) continue ;; esac
+            case "$(prop "$s" State)" in active|online) ;; *) continue ;; esac
+            logger -t gdm-artix-support "returning $PAM_USER to session $s, which a previous GDM started"
+            loginctl activate "$s" 2>/dev/null || continue
+            loginctl unlock-session "$s" 2>/dev/null
+            exit 1
+            ;;
+    esac
+done
+exit 0

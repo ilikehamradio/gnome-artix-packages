@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts the remote login service as its own user. Used by the service
+# definitions for every init: systemd's "User=" also sets up the account's
+# environment, which the daemon relies on, and not every init does.
+user=gnome-remote-desktop
+home=$(getent passwd "$user" | cut -d: -f6)
+[ -n "$home" ] || { echo "gnome-remote-desktop: no such account: $user" >&2; exit 1; }
+cd "$home" || exit 1
+exec setpriv --reuid "$user" --regid "$user" --init-groups \
+    env -i HOME="$home" USER="$user" LOGNAME="$user" SHELL=/usr/bin/nologin \
+        PATH=/usr/local/bin:/usr/bin LANG="${LANG:-C.UTF-8}" \
+    /usr/lib/gnome-remote-desktop-daemon --system

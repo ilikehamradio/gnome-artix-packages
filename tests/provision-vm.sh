@@ -1,9 +1,10 @@
 #!/bin/bash
 # Runs inside the freshly booted test VM as root. Turns the minimal base image
 # into a GNOME desktop that uses the packages under test.
-#   provision-vm.sh <userspawn|turnstile> [hostlike|toolbox|toolbox-old]
+#   provision-vm.sh <dinit|openrc|runit|s6> <userspawn|turnstile|none> [hostlike|toolbox|toolbox-old|remote|next|remote-next]
 set -euxo pipefail
-variant=${1:?variant}; flavour=${2:-}
+init=${1:?init}; variant=${2:?variant}; flavour=${3:-}
+. /var/lib/lab/svc.sh
 
 cp /var/lib/lab/mirrorlist /etc/pacman.d/mirrorlist
 echo labvm > /etc/hostname
@@ -14,29 +15,44 @@ printf '127.0.0.1 localhost labvm\n::1 localhost\n' > /etc/hosts
 pacman -Sy --noconfirm
 pacman -Qnq | pacman -S --noconfirm - >/dev/null
 
-# Our repo sits above Artix's so the leader replaces the galaxy package of the same name.
+# Our repos sit above Artix's so their packages replace those of the same name.
 if ! grep -q '^\[gnome-artix\]' /etc/pacman.conf; then
   sed -i '/^\[system\]/i [gnome-artix]\nSigLevel = Optional TrustAll\nServer = file:///var/lib/lab/repo\n' /etc/pacman.conf
 fi
+case "$flavour" in *remote*)
+  grep -q "^\[gnome-artix-remote\]" /etc/pacman.conf ||
+    sed -i "/^\[gnome-artix\]/i [gnome-artix-remote]\nSigLevel = Optional TrustAll\nServer = file:///var/lib/lab/repo\n" /etc/pacman.conf ;;
+esac
 pacman -Sy --noconfirm
 
+# Service packages Artix has for this init.
+case "$init" in
+  dinit)  extra="pipewire-dinit pipewire-pulse-dinit wireplumber-dinit dbus-dinit-user" ;;
+  openrc) extra="pipewire-openrc pipewire-pulse-openrc wireplumber-openrc" ;;
+  *)      extra="" ;;
+esac
+case "$init-$variant" in
+  *-none)           usersvc="" ;;
+  dinit-userspawn)  extra="$extra userspawn userspawn-dinit";   usersvc=userspawn ;;
+  runit-userspawn)  extra="$extra userspawn userspawn-runit";   usersvc=userspawn ;;
+  dinit-turnstile)  extra="$extra turnstile turnstile-dinit";   usersvc=turnstiled ;;
+  openrc-turnstile) extra="$extra turnstile turnstile-openrc";  usersvc=turnstile ;;
+  *) echo "Artix has no $variant for $init" >&2; exit 2 ;;
+esac
+case "$flavour" in *remote*) extra="$extra gnome-remote-desktop openssl" ;; esac
+
+# shellcheck disable=SC2086
 pacman -S --noconfirm --needed \
-  gdm gdm-dinit gnome-shell gnome-session gnome-settings-daemon gnome-control-center \
+  gdm "gdm-$init" gnome-shell gnome-session gnome-settings-daemon gnome-control-center \
   gnome-console nautilus gnome-text-editor gnome-keyring xdg-desktop-portal-gnome xdg-user-dirs \
   mesa xorg-xwayland xorg-xeyes \
-  pipewire pipewire-pulse wireplumber pipewire-dinit pipewire-pulse-dinit wireplumber-dinit dbus-dinit-user \
-  networkmanager networkmanager-dinit esettingsd rtkit power-profiles-daemon power-profiles-daemon-dinit \
-  udisks2 gvfs sound-theme-freedesktop syslog-ng syslog-ng-dinit dosfstools \
-  gnome-session-sysvinit gdm-artix-support
+  pipewire pipewire-pulse wireplumber \
+  networkmanager "networkmanager-$init" esettingsd rtkit power-profiles-daemon "power-profiles-daemon-$init" \
+  udisks2 gvfs sound-theme-freedesktop syslog-ng "syslog-ng-$init" dosfstools \
+  gnome-session-sysvinit gdm-artix-support $extra
 
 pacman -Qi gnome-session-sysvinit | grep -E '^(Repository|Version|Packager)' || true
 [ "$(pacman -Sl gnome-artix | wc -l)" -ge 2 ]
-
-case "$variant" in
-  userspawn) pacman -S --noconfirm --needed userspawn userspawn-dinit ;;
-  turnstile) pacman -S --noconfirm --needed turnstile turnstile-dinit ;;
-  *) echo "unknown variant $variant" >&2; exit 2 ;;
-esac
 
 # Stock syslog-ng.conf logs nothing on Artix; the tests read this file.
 printf '@version: 4.13\nsource s { unix-dgram("/dev/log"); internal(); };\ndestination d { file("/var/log/everything.log"); };\nlog { source(s); destination(d); };\n' > /etc/syslog-ng/syslog-ng.conf
@@ -77,12 +93,38 @@ if [ "$flavour" = toolbox ] || [ "$flavour" = toolbox-old ]; then
   chown -R tester:tester /home/tester/.config/dinit.d
 fi
 
+case "$flavour" in *next*)
+  # The step to the next GNOME release, as an upgrade: GDM from its main
+  # branch replaces the one just installed.
+  sed -i "0,/^\[gnome-artix/s//[gnome-artix-next]\nSigLevel = Optional TrustAll\nServer = file:\/\/\/var\/lib\/lab\/repo\/next\n\n[gnome-artix/" /etc/pacman.conf
+  pacman -Sy --noconfirm gdm libgdm
+  pacman -Q gdm | grep -q " 52"
+  ! grep -q "^gdm-greeter" /etc/passwd
+  grep -q "^passwd:.* elogind" /etc/nsswitch.conf ;;
+esac
+
+case "$flavour" in *remote*)
+  # Remote login, set up the way its documentation says: a certificate, the
+  # RDP credentials, and "enable", which has to enable and start the service
+  # on whatever init this is.
+  pacman -Qi gdm gnome-remote-desktop | grep -E "^(Name|Version)"
+  [ "$(pacman -Sl gnome-artix-remote | grep -c installed)" -ge 2 ]
+  d=/var/lib/gnome-remote-desktop/.local/share/gnome-remote-desktop
+  install -d -o gnome-remote-desktop -g gnome-remote-desktop /var/lib/gnome-remote-desktop/.local /var/lib/gnome-remote-desktop/.local/share "$d"
+  setpriv --reuid gnome-remote-desktop --regid gnome-remote-desktop --init-groups \
+    openssl req -new -newkey rsa:2048 -days 30 -nodes -x509 -subj /CN=labvm -out "$d/tls.crt" -keyout "$d/tls.key"
+  grdctl --system rdp set-tls-key "$d/tls.key"
+  grdctl --system rdp set-tls-cert "$d/tls.crt"
+  grdctl --system rdp set-credentials rdpuser rdppass
+  grdctl --system rdp enable
+  grdctl --system status ;;
+esac
+
 install -m755 /var/lib/lab/insess /usr/local/bin/insess
 
-# Switch boot services by symlink so nothing starts or stops under this script.
-rm -f /etc/dinit.d/boot.d/dhcpcd
-svcs="syslog-ng NetworkManager power-profiles-daemon gdm"
-case "$variant" in userspawn) svcs="$svcs userspawn" ;; turnstile) svcs="$svcs turnstiled" ;; esac
-for s in $svcs; do [ -e "/etc/dinit.d/$s" ] && ln -sf "../$s" "/etc/dinit.d/boot.d/$s"; done
-ls /etc/dinit.d/boot.d
+# Enable boot services without starting anything under this script.
+svc_disable "$init" dhcpcd
+# shellcheck disable=SC2086
+svc_enable "$init" syslog-ng NetworkManager power-profiles-daemon gdm $usersvc
+svc_commit "$init" live
 sync
