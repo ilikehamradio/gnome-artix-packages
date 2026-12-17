@@ -43,7 +43,6 @@ jobs:
           - { variant: userspawn, flavour: hostlike }
           - { variant: userspawn, flavour: toolbox }
           - { variant: userspawn, flavour: toolbox-old }
-          - { variant: userspawn, flavour: toolbox-old }
           - { variant: turnstile, flavour: '' }
     name: test (${{ matrix.variant }}${{ matrix.flavour && format(', {0}', matrix.flavour) || '' }})
     steps:
