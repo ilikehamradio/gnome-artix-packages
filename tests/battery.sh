@@ -129,6 +129,7 @@ if [[ $L == *remote* ]]; then
   chk "remote: service listens for RDP"                r 'pgrep -u gnome-remote-desktop -f "gnome-remote-desktop-daemon --system" && ss -ltn | grep -q ":3389 "'
   rconnect
   chk "remote: client gets a login screen of its own"  r "$remote_greeter"
+  r "$remote_greeter" >/dev/null 2>&1 || { $R log; r "date; loginctl list-sessions --no-legend; ps -eo user:20,pid,etimes,args | grep -v \\\\[" ; } > ".vm/$L-remote-fail.txt" 2>&1
   chk "remote: client stays connected"                 $R alive
   chk "remote: local login screen is untouched"        r "$greeter_shown"
   $R shot "$L-5-remote-greeter" >/dev/null

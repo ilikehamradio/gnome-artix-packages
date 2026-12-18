@@ -12,7 +12,7 @@ ls ../out/*.pkg.tar.zst >/dev/null
 [ -f ".vm/base-$init.qcow2" ] || ./build-image.sh "$init"
 ./vmctl.sh stop 2>/dev/null || true
 rm -f ".vm/run-${LAB_INSTANCE:-0}.qcow2"
-trap './vmctl.sh ssh "tail -n 400 /var/log/everything.log" > ".vm/$label-syslog.txt" 2>/dev/null || true; [ -n "${KEEP:-}" ] || { ./vmctl.sh stop; ./rdp.sh down; } || true' EXIT
+trap './vmctl.sh ssh "tail -n 30000 /var/log/everything.log" > ".vm/$label-syslog.txt" 2>/dev/null || true; ./vmctl.sh ssh "tail -n 30000 /var/log/grd-system.log" > ".vm/$label-grd.txt" 2>/dev/null || true; [ -n "${KEEP:-}" ] || { ./vmctl.sh stop; ./rdp.sh down; } || true' EXIT
 ./vmctl.sh start "$init"
 ./vmctl.sh wait 300
 ./vmctl.sh ssh 'mkdir -p /var/lib/lab/repo'

@@ -116,6 +116,9 @@ case "$flavour" in *remote*)
   grdctl --system rdp set-tls-cert "$d/tls.crt"
   grdctl --system rdp set-credentials rdpuser rdppass
   grdctl --system rdp enable
+  # The daemon's own messages, for the test logs: no init keeps them by default.
+  sed -i "s|^exec setpriv|exec 2>>/var/log/grd-system.log setpriv|; s|PATH=/usr/local/bin:/usr/bin |PATH=/usr/local/bin:/usr/bin G_MESSAGES_DEBUG=all |" /usr/lib/gnome-remote-desktop-system
+  grep -q "grd-system.log" /usr/lib/gnome-remote-desktop-system
   grdctl --system status ;;
 esac
 
