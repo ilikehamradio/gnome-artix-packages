@@ -36,7 +36,20 @@ stop) [ -f "$V/qemu-$I.pid" ] && kill "$(cat "$V/qemu-$I.pid")" 2>/dev/null; rm 
 wait) t=${2:-180}; until ssh "${SSHOPTS[@]}" -p "$PORT" root@127.0.0.1 true 2>/dev/null; do t=$((t-3)); [ "$t" -le 0 ] && { echo "vmctl: VM did not answer over SSH" >&2; exit 1; }; sleep 3; done ;;
 ssh) shift; ssh "${SSHOPTS[@]}" -p "$PORT" root@127.0.0.1 "$@" ;;
 push) scp "${SSHOPTS[@]}" -P "$PORT" -r "$2" "root@127.0.0.1:$3" ;;
-reboot) ssh "${SSHOPTS[@]}" -p "$PORT" root@127.0.0.1 'sync; (sleep 1; reboot) >/dev/null 2>&1 &'; sleep 10; "$0" wait "${2:-240}" ;;
+# Waits until the VM answers with a new boot id: an SSH answer alone can come
+# from the system that was asked to reboot and has not gone down yet, or never
+# did because the reboot was lost with the SSH session that asked for it.
+reboot) rs() { ssh "${SSHOPTS[@]}" -p "$PORT" root@127.0.0.1 "$@" 2>/dev/null; }
+  old=$(rs cat /proc/sys/kernel/random/boot_id) || { echo "vmctl: VM did not answer over SSH" >&2; exit 1; }
+  t=${2:-240}; n=0
+  while :; do
+    cur=$(rs cat /proc/sys/kernel/random/boot_id) || cur=
+    [ -z "$cur" ] || [ "$cur" = "$old" ] || break
+    # Asked again every minute for as long as the old system still answers.
+    [ -z "$cur" ] || [ $((n % 20)) -ne 0 ] || rs 'sync; setsid sh -c "sleep 1; reboot" >/dev/null 2>&1 </dev/null &' || true
+    [ "$t" -gt 0 ] || { echo "vmctl: VM did not come back from the reboot" >&2; exit 1; }
+    sleep 3; n=$((n+1)); t=$((t-3))
+  done ;;
 shot) mkdir -p "$V/shots"; echo "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$V/shots/$2.png\",\"format\":\"png\"}}" | qmp >/dev/null; echo "$V/shots/$2.png" ;;
 key) hmp "sendkey $2" ;;
 type) for ((i=0;i<${#2};i++)); do c="${2:i:1}"; case "$c" in ' ') c=spc;; '-') c=minus;; '.') c=dot;; '/') c=slash;; [A-Z]) c="shift-${c,,}";; esac; hmp "sendkey $c"; done ;;
