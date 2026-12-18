@@ -79,7 +79,7 @@ Not set up: smart card redirection over RDP, which needs `pcscd` configured for 
 
 ## What is tested
 
-Every change, and every update to Artix's GNOME stack, boots fresh Artix VMs, installs these packages on top of Artix's, and runs a battery of 52 checks, 69 with remote login. The runs cover each init with each of its user service managers: dinit with `userspawn` (also with user-enabled bus and audio services) and with `turnstile`, OpenRC with none and with `turnstile`, runit with none and with `userspawn`, and s6.
+Every change, and every update to Artix's GNOME stack, boots fresh Artix VMs, installs these packages on top of Artix's, and runs a battery of 52 checks, 71 with remote login. The runs cover each init with each of its user service managers: dinit with `userspawn` (also with user-enabled bus and audio services) and with `turnstile`, OpenRC with none and with `turnstile`, runit with none and with `userspawn`, and s6.
 
 - the login screen appears; password login, lock and unlock, logout, logging in again
 - settings daemons, Xwayland and an X11 app, portals, keyring unlocked at login
@@ -96,7 +96,7 @@ Not covered by the VM: GPU drivers, laptop lid and backlight, Wi-Fi, Bluetooth, 
 
 ### When GDM is restarted
 
-On these inits a desktop outlives the GDM that started it, where systemd would end it. The restarted GDM knows nothing of that desktop and shows a login screen. Log in there as the same user: instead of starting a second desktop, or offering to stop the first, the login switches back to the running one and unlocks it. Logging out of it later returns to the login screen as usual.
+On these inits a desktop outlives the GDM that started it, where systemd would end it. The restarted GDM knows nothing of that desktop and shows a login screen. Log in there as the same user: instead of starting a second desktop, or offering to stop the first, the login switches back to the running one and unlocks it. Logging out of it later returns to the login screen as usual. Login screens the old GDM had started, the local one and those of remote clients, are ended when the new one shows its own.
 
 ### GNOME 52
 

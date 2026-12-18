@@ -1,7 +1,7 @@
 # Maintainer: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
 
 pkgname=gdm-artix-support
-pkgver=2
+pkgver=3
 pkgrel=1
 pkgdesc="What GDM needs to run on Artix without systemd: login screen accounts, session bus setup and recovery after a GDM restart"
 url="https://github.com/ilikehamradio/gnome-artix-packages"
@@ -37,7 +37,7 @@ b2sums=('d4fd4670f2a93a6586d778376b740dafe9e8a849dde6c6abb3faf1415ac58c896462c13
         '6e032a9b7a65a16d8697104d75b6ec7298c74a42289455e79990406e50aa9af893470128cab71e3cae68a390a7a4e0c3ce85e7656cda3fcd15a797db0dd05fb9'
         '4363dbf12a1ab1fdb717c93681a94070920bdbceaede3fa2150c249435c4eb8886d516a674ee1191cc674a4e7f782c9f8ccbb8aaf943293477b98fbdad69ee4d'
         '3e6cfdd41c50e4aad0c160c44492cbc117e10d2a841db2b6e0f502b15c7f8453211e621c8484baa0fa6800766b45b191169cc0bb081f8a5da78ce1074f8b622a'
-        '13ba6ddd726408ab4e97a4c16eba3dde37aa1ecef30660f6f509492a3a9d3a0adca1a3b4ac958ec0de3299452530a180088199826a629710d7ff60b70df5ed7a'
+        'd7e76d18f5253d02e231aa31b4c4db72ece968476898cc4ac50d35984b1dadc909ef73eec5f73b830df391edf9eaf482512dbc2756fde914414ffeeba08fe9ab'
         '013131bfe1a59da8d70cb47a5abacd4172d445916801ad58a62379243d11b8f11c2a870d101cbc74999e8edab1cd5d057d936770d64582da6cf9a2ef3e0986b0')
 
 check() {

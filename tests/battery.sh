@@ -165,6 +165,16 @@ if [[ $L == *remote* ]]; then
   chk "sharing: disabling it stops the daemon"         r "! $sharing"
   r 'insess gnome-session-quit --logout --no-prompt' >/dev/null
   waitfor 60 "$greeter_up && $user_gone"; nap 2
+  # A GDM that dies while a remote client sits at its login screen leaves that
+  # login screen behind, holding a greeter account the new GDM hands out again.
+  rconnect
+  r 'pgrep -o -x gdm > /tmp/gdm-killed; pkill -9 -x gdm'
+  waitfor 90 "$gdm_restarted && $greeter_up && $greeter_shown"; nap 4
+  chk "gdm crash: remote login screen of the old GDM is ended" r "! ($remote_greeter)"
+  $R disconnect; nap 2
+  rconnect
+  chk "gdm crash: remote clients get a login screen again"     r "$remote_greeter"
+  $R disconnect; waitfor 30 "! ($remote_greeter)"
 fi
 chk "no core dumps"                                    r '! ls /home/*/core.* /var/lib/gdm-greeter/core.* /run/gdm/home/*/core.* /var/lib/gnome-remote-desktop/core.* 2>/dev/null | grep -q .'
 $V shot "$L-3-end" >/dev/null
