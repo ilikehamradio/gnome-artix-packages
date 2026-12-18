@@ -170,4 +170,5 @@ jobs:
           gh workflow run build-test.yml --ref master
       - name: Report the failure
         if: needs.test.result == 'failure'
-        run: gh pr comment "$GITHUB_REF_NAME" --body "The VM battery failed, so this was not merged: $RUN_URL"
+        run: |
+          gh pr comment "$GITHUB_REF_NAME" --body "The VM battery failed, so this was not merged: $RUN_URL"
