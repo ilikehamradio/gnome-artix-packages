@@ -91,6 +91,15 @@ Not set up: smart card redirection over RDP, which needs `pcscd` configured for 
 
 ## What is tested
 
+Nothing reaches `stable` without passing every check below on every init. The
+current packages passed the full set 9 times in a row on `master` (18 December
+2026); the failures before that were each traced and fixed, including a rare
+Xwayland crash at logout. The same packages were also tested end to end through the
+[Artix Linux Toolbox](https://github.com/ilikehamradio/Artix-Linux-Toolbox): installing GNOME, switching to it from
+Plasma and COSMIC and away again, on all four inits. Each build also checks in
+pacman that the GNOME version bound refuses a mismatched update and lets the
+matching one through.
+
 Every change, and every update to Artix's GNOME stack, boots fresh Artix VMs, installs these packages on top of Artix's, and runs a battery of 52 checks, 71 with remote login. The runs cover each init with each of its user service managers: dinit with `userspawn` (also with user-enabled bus and audio services) and with `turnstile`, OpenRC with none and with `turnstile`, runit with none and with `userspawn`, and s6.
 
 - the login screen appears; password login, lock and unlock, logout, logging in again
