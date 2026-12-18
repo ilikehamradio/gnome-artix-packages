@@ -180,7 +180,10 @@ if [[ $L == *remote* ]]; then
   chk "gdm crash: remote clients get a login screen again"     r "$remote_greeter"
   $R disconnect; waitfor 30 "! ($remote_greeter)"
 fi
-chk "no core dumps"                                    r '! ls /home/*/core.* /var/lib/gdm-greeter/core.* /run/gdm/home/*/core.* /var/lib/gnome-remote-desktop/core.* 2>/dev/null | grep -q .'
+# On failure the line names what dumped core: path, owner, and the program as file(1) reads it.
+cores='for c in /home/*/core.* /var/lib/gdm-greeter/core.* /run/gdm/home/*/core.* /var/lib/gnome-remote-desktop/core.*; do [ -e "$c" ] || continue; printf "%s %s %s; " "$c" "$(stat -c "%U %y" "$c" | cut -c1-28)" "$(file -b "$c" 2>/dev/null | grep -o "from .[^,]*" | cut -c1-60)"; done'
+chk "no core dumps"                                    r "o=\$($cores); echo \"\$o\"; [ -z \"\$o\" ]"
+r "{ $cores; echo; dmesg | tail -n 60; }" > ".vm/$L-cores.txt" 2>&1 || true
 $V shot "$L-3-end" >/dev/null
 echo "== $L: $pass passed, $fail failed"
 [ "$fail" = 0 ]

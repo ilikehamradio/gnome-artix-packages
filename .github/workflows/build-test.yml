@@ -168,7 +168,8 @@ jobs:
           gh pr merge "$GITHUB_REF_NAME" --merge --delete-branch
           # A merge made with the workflow token does not start the push run itself.
           gh workflow run build-test.yml --ref master
+      # Also when the build failed and the tests never ran.
       - name: Report the failure
-        if: needs.test.result == 'failure'
+        if: needs.test.result != 'success' && !cancelled()
         run: |
-          gh pr comment "$GITHUB_REF_NAME" --body "The VM battery failed, so this was not merged: $RUN_URL"
+          gh pr comment "$GITHUB_REF_NAME" --body "The build or the VM battery failed, so this was not merged: $RUN_URL"
