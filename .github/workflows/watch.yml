@@ -41,7 +41,7 @@ jobs:
           [ -n "$head" ] || { echo "could not read the leader branch"; exit 1; }
           [ "$head" != "$pinned" ] || { echo "Leader unchanged ($pinned)."; exit 0; }
           branch=bump-leader-${head:0:12}
-          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then echo "Bump already proposed."; exit 0; fi
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then exec .github/scripts/retry-proposal.sh "$branch"; fi
           git clone -q --filter=blob:none "$LEADER" /tmp/leader
           ver=$(git -C /tmp/leader show "$head:meson.build" | sed -n "s/^ *version: *'\([^']*\)'.*/\1/p" | head -n1)
           date=$(TZ=UTC git -C /tmp/leader log -1 --format=%cd --date=format-local:%Y%m%d "$head")
@@ -91,7 +91,7 @@ jobs:
           done
           [ -n "$changed" ] || { echo "Rebuilt packages match Artix."; exit 0; }
           branch=follow-artix-$(echo "$changed" | sha256sum | cut -c1-12)
-          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then echo "Already proposed."; exit 0; fi
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then exec .github/scripts/retry-proposal.sh "$branch"; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q -b "$branch"

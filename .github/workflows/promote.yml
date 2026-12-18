@@ -18,6 +18,11 @@ jobs:
     steps:
       - name: Copy the staging assets to the stable release
         run: |
+          # Nothing to do when stable already holds these versions; see build-test.yml.
+          list() { gh release download "$1" -p gnome-artix.db -O - 2>/dev/null | tar -tzf - 2>/dev/null | sed -n 's|/desc$||p' | sort; }
+          new=$(list staging); old=$(list stable) || true
+          [ -n "$new" ] || { echo "could not read the staging database"; exit 1; }
+          [ "$new" != "$old" ] || { echo "Stable already holds these versions."; exit 0; }
           mkdir out && cd out
           gh release download staging
           sha=$(gh release view staging --json targetCommitish --jq .targetCommitish)

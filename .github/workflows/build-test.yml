@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: build-test-${{ github.ref }}
-  cancel-in-progress: true
+  # A run on master may be publishing; a newer one waits for it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
@@ -105,7 +106,22 @@ jobs:
           sparse-checkout: gnome-artix.asc
           sparse-checkout-cone-mode: false
           path: src
+      - name: Already published?
+        id: have
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A rebuild of the same versions gives files with new checksums. Replacing the
+          # published ones would only break a download in progress, so it is skipped.
+          # A change to a package therefore has to raise its pkgver or pkgrel to be published.
+          ours=$(tar -tzf out/gnome-artix.db.tar.gz | sed -n 's|/desc$||p' | sort)
+          theirs=$(gh release download staging -p gnome-artix.db -O - 2>/dev/null | tar -tzf - 2>/dev/null | sed -n 's|/desc$||p' | sort) || true
+          echo "built:"; echo "$ours"; echo "in staging:"; echo "$theirs"
+          [ -n "$ours" ] || { echo "the built database is empty"; exit 1; }
+          if [ "$ours" = "$theirs" ]; then echo "Staging already holds these versions."; echo "same=true" >> "$GITHUB_OUTPUT"; fi
       - name: Sign the packages and the database
+        if: steps.have.outputs.same != 'true'
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
@@ -124,6 +140,7 @@ jobs:
           gpg --batch --quiet --import ../src/gnome-artix.asc
           for f in ./*.sig; do gpg --batch --verify "$f" "${f%.sig}"; done
       - name: Publish to the staging release
+        if: steps.have.outputs.same != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
