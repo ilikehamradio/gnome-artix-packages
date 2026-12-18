@@ -24,7 +24,15 @@ echo 'LANG=en_US.UTF-8' > /etc/locale.conf
 install -Dm644 /etc/pacman.d/mirrorlist /var/lib/lab/mirrorlist
 echo "$init" > /var/lib/lab/init
 # The image's s6 service repository still points at the paths it was built in.
-[ "$init" != s6 ] || s6 repository init -f
+# "init -f" renames the old one aside, and a directory that came with the
+# container image cannot be renamed on every host (overlayfs without
+# redirect_dir answers EXDEV), so replace it with a copy first.
+if [ "$init" = s6 ]; then
+  if [ -d /etc/s6/repo ]; then
+    cp -a /etc/s6/repo /etc/s6/repo.lab && rm -rf /etc/s6/repo && mv /etc/s6/repo.lab /etc/s6/repo
+  fi
+  s6 repository init -f
+fi
 case "$init" in
   openrc) ln -sf /etc/init.d/elogind /etc/runlevels/boot/elogind; svc_enable openrc dbus sshd dhcpcd ;;
   # Artix enables elogind on runit under the name "logind"; enabling it a second
