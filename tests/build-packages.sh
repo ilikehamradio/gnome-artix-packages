@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds the packages under packages/ in a clean Artix container and writes
-# them, plus the two pacman repo databases, to out/:
-#   gnome-artix          the session leader and gdm-artix-support
-#   gnome-artix-remote   gdm and gnome-remote-desktop, rebuilt for remote login
+# them, plus the pacman repo database (gnome-artix), to out/:
+#   gnome-session-sysvinit, gdm-artix-support, and Artix's gdm and
+#   gnome-remote-desktop rebuilt so that remote login works
 #
 #   LEADER_DIR=<checkout>  build the session leader from a local working tree
 #                          (uncommitted changes included) instead of the pinned commit
@@ -24,9 +24,8 @@ docker run --rm \
   "${leader[@]}" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e ONLY="${ONLY:-}" -e NEXT="${NEXT:-}" \
   artixlinux/artixlinux:base-devel bash -euxc '
-    core="gnome-session-sysvinit gdm-artix-support"
-    remote="gdm gnome-remote-desktop"
-    build=${ONLY:-$core $remote}
+    all="gnome-session-sysvinit gdm-artix-support gdm gnome-remote-desktop"
+    build=${ONLY:-$all}
     trap "chown -R $HOST_UID:$HOST_GID /out /src" EXIT
     pacman -Syu --noconfirm --needed base-devel git meson namcap
     useradd -m builder
@@ -80,8 +79,7 @@ docker run --rm \
     rm -f /out/gnome-artix*.db* /out/gnome-artix*.files*
     names() { for p in "$@"; do ( . "/home/builder/packages/$p/PKGBUILD"; printf "%s\n" "${pkgname[@]}" ); done; }
     files() { for n in $(names "$@"); do ls /out/"$n"-[0-9]*.pkg.tar.zst; done; }
-    repo-add -q /out/gnome-artix.db.tar.gz $(files $core)
-    repo-add -q /out/gnome-artix-remote.db.tar.gz $(files $remote)
+    repo-add -q /out/gnome-artix.db.tar.gz $(files $all)
 
     if [ -n "$NEXT" ]; then
       make gdm-next /out/next

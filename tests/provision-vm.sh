@@ -15,14 +15,10 @@ printf '127.0.0.1 localhost labvm\n::1 localhost\n' > /etc/hosts
 pacman -Sy --noconfirm
 pacman -Qnq | pacman -S --noconfirm - >/dev/null
 
-# Our repos sit above Artix's so their packages replace those of the same name.
+# Our repo sits above Artix's so its packages replace those of the same name.
 if ! grep -q '^\[gnome-artix\]' /etc/pacman.conf; then
   sed -i '/^\[system\]/i [gnome-artix]\nSigLevel = Optional TrustAll\nServer = file:///var/lib/lab/repo\n' /etc/pacman.conf
 fi
-case "$flavour" in *remote*)
-  grep -q "^\[gnome-artix-remote\]" /etc/pacman.conf ||
-    sed -i "/^\[gnome-artix\]/i [gnome-artix-remote]\nSigLevel = Optional TrustAll\nServer = file:///var/lib/lab/repo\n" /etc/pacman.conf ;;
-esac
 pacman -Sy --noconfirm
 
 # Service packages Artix has for this init.
@@ -53,6 +49,8 @@ pacman -S --noconfirm --needed \
 
 pacman -Qi gnome-session-sysvinit | grep -E '^(Repository|Version|Packager)' || true
 [ "$(pacman -Sl gnome-artix | wc -l)" -ge 2 ]
+# GDM is ours too: Artix's with the patch remote login needs.
+pacman -Sl gnome-artix | grep -q "^gnome-artix gdm .*installed"
 
 # Stock syslog-ng.conf logs nothing on Artix; the tests read this file.
 printf '@version: 4.13\nsource s { unix-dgram("/dev/log"); internal(); };\ndestination d { file("/var/log/everything.log"); };\nlog { source(s); destination(d); };\n' > /etc/syslog-ng/syslog-ng.conf
@@ -108,7 +106,7 @@ case "$flavour" in *remote*)
   # RDP credentials, and "enable", which has to enable and start the service
   # on whatever init this is.
   pacman -Qi gdm gnome-remote-desktop | grep -E "^(Name|Version)"
-  [ "$(pacman -Sl gnome-artix-remote | grep -c installed)" -ge 2 ]
+  [ "$(pacman -Sl gnome-artix | grep -c installed)" -ge 4 ]
   d=/var/lib/gnome-remote-desktop/.local/share/gnome-remote-desktop
   install -d -o gnome-remote-desktop -g gnome-remote-desktop /var/lib/gnome-remote-desktop/.local /var/lib/gnome-remote-desktop/.local/share "$d"
   setpriv --reuid gnome-remote-desktop --regid gnome-remote-desktop --init-groups \

@@ -18,7 +18,7 @@ start)
   qemu-system-x86_64 -name "gnome-artix-test-$I" "${accel[@]}" -smp "${LAB_CPUS:-4}" -m "${LAB_MEM:-6G}" \
     -kernel "$V/vmlinuz-$init" -initrd "$V/initramfs-$init.img" \
     -append "root=/dev/vda rw console=tty0 console=ttyS0 loglevel=4" \
-    -drive file="$V/run-$I.qcow2",if=virtio,format=qcow2 \
+    -drive file="$V/run-$I.qcow2",if=virtio,format=qcow2,cache=unsafe \
     -device virtio-vga -display none \
     -device intel-hda -device hda-output,audiodev=snd -audiodev wav,id=snd,path="$V/audio-$I.wav" \
     -device qemu-xhci,id=xhci \

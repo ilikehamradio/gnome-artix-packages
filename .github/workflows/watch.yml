@@ -67,7 +67,7 @@ jobs:
           gh workflow run build-test.yml --ref "$branch"
 
   rebuilds:
-    # gdm and gnome-remote-desktop in gnome-artix-remote replace Artix's. Left
+    # Our gdm and gnome-remote-desktop replace Artix's. Left
     # behind, they would hold users on an old version.
     runs-on: ubuntu-latest
     steps:
@@ -98,7 +98,7 @@ jobs:
           git commit -qam "Follow Artix:$changed"
           git push -q origin "$branch"
           {
-            echo "Artix updated:$changed. This moves our rebuilds for remote login to the same versions."
+            echo "Artix updated:$changed. This moves our rebuilds to the same versions."
             echo
             echo "Only the version lines were changed. Before merging, compare with Artix's PKGBUILDs"
             echo "(https://gitea.artixlinux.org/packages/gdm, .../gnome-remote-desktop) for other changes,"

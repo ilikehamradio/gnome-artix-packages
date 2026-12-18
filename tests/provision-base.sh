@@ -27,7 +27,9 @@ echo "$init" > /var/lib/lab/init
 [ "$init" != s6 ] || s6 repository init -f
 case "$init" in
   openrc) ln -sf /etc/init.d/elogind /etc/runlevels/boot/elogind; svc_enable openrc dbus sshd dhcpcd ;;
-  runit)  svc_enable runit dbus elogind sshd dhcpcd ;;
+  # Artix enables elogind on runit under the name "logind"; enabling it a second
+  # time as "elogind" would have two supervisors fight over one daemon.
+  runit)  svc_enable runit dbus logind sshd dhcpcd ;;
   *)      svc_enable "$init" dbus elogind sshd dhcpcd ;;
 esac
 svc_commit "$init" container

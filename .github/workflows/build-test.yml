@@ -81,6 +81,7 @@ jobs:
         if: always()
         with:
           name: results-${{ matrix.init }}-${{ matrix.variant }}${{ matrix.flavour && format('-{0}', matrix.flavour) || '' }}
+          include-hidden-files: true
           path: |
             tests/.vm/shots/
             tests/.vm/*.log
@@ -112,10 +113,10 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
           cd out
           # Release assets cannot be symlinks; pacman asks for the plain names.
-          for r in gnome-artix gnome-artix-remote; do
+          for r in gnome-artix; do
             for n in db files; do rm -f "$r.$n"; cp "$r.$n.tar.gz" "$r.$n"; done
           done
-          for f in ./*.pkg.tar.zst gnome-artix.db gnome-artix.files gnome-artix-remote.db gnome-artix-remote.files; do
+          for f in ./*.pkg.tar.zst gnome-artix.db gnome-artix.files; do
             gpg --batch --detach-sign --no-armor "$f"
           done
           # Check against the public key users are told to trust, not the secret one
@@ -133,7 +134,7 @@ jobs:
               --notes "Packages that passed the automated VM battery but have not been promoted. See the README for how to use this as a pacman repository."
           # Packages first, database last, so the database never names a file that is not there yet.
           gh release upload staging ./*.pkg.tar.zst ./*.pkg.tar.zst.sig --clobber
-          for r in gnome-artix gnome-artix-remote; do
+          for r in gnome-artix; do
             gh release upload staging "$r.files" "$r.files.tar.gz" "$r.db.tar.gz" --clobber
             gh release upload staging "$r.db" "$r.db.sig" "$r.files.sig" --clobber
           done
