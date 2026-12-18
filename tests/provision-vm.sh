@@ -10,10 +10,15 @@ cp /var/lib/lab/mirrorlist /etc/pacman.d/mirrorlist
 echo labvm > /etc/hostname
 printf '127.0.0.1 localhost labvm\n::1 localhost\n' > /etc/hosts
 
+# The VM boots the kernel the base image was built with (vmctl.sh passes it to
+# QEMU). A newer linux package installed here would replace that kernel's
+# modules, and the VM would come back without sound or USB storage.
+grep -q '^IgnorePkg *= *linux$' /etc/pacman.conf || sed -i '/^\[options\]/a IgnorePkg = linux' /etc/pacman.conf
+
 # A container export drops file capabilities and some ownership; reinstalling
 # what is there restores a faithful system.
 pacman -Sy --noconfirm
-pacman -Qnq | pacman -S --noconfirm - >/dev/null
+pacman -Qnq | grep -vx linux | pacman -S --noconfirm - >/dev/null
 
 # Our repo sits above Artix's so its packages replace those of the same name.
 if ! grep -q '^\[gnome-artix\]' /etc/pacman.conf; then
