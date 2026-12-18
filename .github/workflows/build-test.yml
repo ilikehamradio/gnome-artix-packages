@@ -138,3 +138,36 @@ jobs:
             gh release upload staging "$r.files" "$r.files.tar.gz" "$r.db.tar.gz" --clobber
             gh release upload staging "$r.db" "$r.db.sig" "$r.files.sig" --clobber
           done
+
+  stable:
+    # A build that passed every variant on master goes straight to users.
+    needs: staging
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/promote.yml
+
+  land:
+    # The run watch.yml starts for a pull request it opened. Green: merge it and
+    # start the run on master that publishes. Red: say so on the pull request.
+    needs: test
+    if: always() && github.event_name == 'workflow_dispatch' && (startsWith(github.ref_name, 'bump-leader-') || startsWith(github.ref_name, 'follow-artix-'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Merge and publish
+        if: needs.test.result == 'success'
+        run: |
+          gh pr merge "$GITHUB_REF_NAME" --merge --delete-branch
+          # A merge made with the workflow token does not start the push run itself.
+          gh workflow run build-test.yml --ref master
+      - name: Report the failure
+        if: needs.test.result == 'failure'
+        run: gh pr comment "$GITHUB_REF_NAME" --body "The VM battery failed, so this was not merged: $RUN_URL"

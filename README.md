@@ -48,7 +48,7 @@ Then install GNOME, GDM with the service for your init, and `gdm-artix-support`,
 | runit | `sudo pacman -Syu gnome gdm gdm-runit gdm-artix-support` | `sudo ln -s /etc/runit/sv/gdm /run/runit/service/` |
 | s6 | `sudo pacman -Syu gnome gdm gdm-s6 gdm-artix-support` | `sudo s6 set enable gdm && sudo s6 set commit && sudo s6 live install` |
 
-The packages and the database are signed in CI with a key used for nothing else. `stable` holds builds that passed the automated tests and were then promoted by hand; `staging` (same URL, ending in `staging`) holds every build that passed the tests, as soon as it did.
+The packages and the database are signed in CI with a key used for nothing else. `stable` holds every build that passed the automated tests on every init; nothing is promoted by hand. `staging` (same URL, ending in `staging`) holds the same builds a moment earlier.
 
 ### If you start your own session bus from a profile script
 
@@ -111,9 +111,9 @@ From GNOME 52, GDM no longer uses accounts from `/etc/passwd` for its login scre
 
 | Workflow | When | What |
 |---|---|---|
-| `build-test.yml` | every push and pull request | builds the packages in a clean Artix container, runs the VM battery on every init, publishes to `staging` when everything passes on `master` |
+| `build-test.yml` | every push and pull request | builds the packages in a clean Artix container, runs the VM battery on every init, publishes to `staging` and then `stable` when everything passes on `master`; merges a pull request opened by `watch.yml` when its run passes |
 | `watch.yml` | hourly | opens a pull request when the leader fork moves, or when Artix moves `gdm` or `gnome-remote-desktop`; re-runs the battery when Artix updates GNOME, GDM, elogind, an init and related packages, and opens an issue if that breaks |
-| `promote.yml` | by hand | copies `staging` to `stable` |
+| `promote.yml` | called by `build-test.yml` | copies `staging` to `stable` |
 
 The leader fork merges its own upstream hourly.
 
