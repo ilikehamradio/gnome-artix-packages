@@ -34,7 +34,9 @@ chk "session: X11 settings daemon alive"               r 'pgrep -u tester -x gsd
 chk "session: Xwayland running"                        r 'pgrep -u tester -x Xwayland'
 chk "session: portal answers"                          r 'insess gdbus call --session -d org.freedesktop.portal.Desktop -o /org/freedesktop/portal/desktop -m org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Settings version'
 chk "session: login keyring unlocked"                  r 'insess gdbus call --session -d org.freedesktop.secrets -o /org/freedesktop/secrets/collection/login -m org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked | grep -q false'
-chk "autostart: user entry ran"                        r 'ls /tmp/autostart-marker'
+chk "autostart: user entry ran, once"                  r '[ "$(wc -l < /tmp/autostart-marker)" = 1 ] || { echo "ran $(wc -l < /tmp/autostart-marker 2>/dev/null || echo 0) times"; false; }'
+# gnome-session leaves entries with a systemd unit to systemd; the leader starts those.
+chk "autostart: entry left to systemd ran, once"      r '[ "$(wc -l < /tmp/autostart-marker-skip)" = 1 ] || { echo "ran $(wc -l < /tmp/autostart-marker-skip 2>/dev/null || echo 0) times"; false; }'
 chk "autostart: KDE-only entry skipped"                r '! ls /tmp/autostart-WRONG'
 chk "autostart: xdg user dirs exist"                   r '[ -d /home/tester/Downloads ]'
 chk "audio: pipewire + wireplumber + pulse running"    r 'pgrep -u tester -x pipewire && pgrep -u tester -x wireplumber && pgrep -u tester -x pipewire-pulse'

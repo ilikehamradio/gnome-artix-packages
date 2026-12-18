@@ -4,6 +4,8 @@
 #   shot <name> | key <qemu-key> | type <text> | qmp <json> | status
 # LAB_INSTANCE (default 0) selects one of several VMs that can run side by side;
 # each has its own disk, sockets and forwarded ports (SSH 22630+n, RDP 33890+n).
+# LAB_WRITE_LIMIT (bytes per second) caps what a VM writes to its disk, for hosts
+# whose drive cannot keep up with several VMs installing packages at once.
 D="$(cd "$(dirname "$0")" && pwd)"; V="$D/.vm"; I=${LAB_INSTANCE:-0}
 PORT=$((22630 + I)); RDP=$((33890 + I))
 SSHOPTS=(-q -i "$V/id_lab" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR)
@@ -18,7 +20,7 @@ start)
   qemu-system-x86_64 -name "gnome-artix-test-$I" "${accel[@]}" -smp "${LAB_CPUS:-4}" -m "${LAB_MEM:-6G}" \
     -kernel "$V/vmlinuz-$init" -initrd "$V/initramfs-$init.img" \
     -append "root=/dev/vda rw console=tty0 console=ttyS0 loglevel=4" \
-    -drive file="$V/run-$I.qcow2",if=virtio,format=qcow2,cache=unsafe \
+    -drive file="$V/run-$I.qcow2",if=virtio,format=qcow2,cache=unsafe${LAB_WRITE_LIMIT:+,throttling.bps-write=$LAB_WRITE_LIMIT} \
     -device virtio-vga -display none \
     -device intel-hda -device hda-output,audiodev=snd -audiodev wav,id=snd,path="$V/audio-$I.wav" \
     -device qemu-xhci,id=xhci \

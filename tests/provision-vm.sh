@@ -62,7 +62,8 @@ for u in tester; do
   echo "$u:lab" | chpasswd
 done
 install -d -o tester -g tester /home/tester/.config/autostart
-printf '[Desktop Entry]\nType=Application\nName=marker\nExec=touch /tmp/autostart-marker\n' > /home/tester/.config/autostart/marker.desktop
+printf '[Desktop Entry]\nType=Application\nName=marker\nExec=sh -c "echo ran >> /tmp/autostart-marker"\n' > /home/tester/.config/autostart/marker.desktop
+printf '[Desktop Entry]\nType=Application\nName=marker-skip\nExec=sh -c "echo ran >> /tmp/autostart-marker-skip"\nX-systemd-skip=true\n' > /home/tester/.config/autostart/marker-skip.desktop
 printf '[Desktop Entry]\nType=Application\nName=kde-only\nOnlyShowIn=KDE;\nExec=touch /tmp/autostart-WRONG\n' > /home/tester/.config/autostart/kde.desktop
 chown -R tester:tester /home/tester/.config
 
