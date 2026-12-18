@@ -182,7 +182,9 @@ jobs:
       - name: Merge and publish
         if: needs.test.result == 'success'
         run: |
-          gh pr merge "$GITHUB_REF_NAME" --merge --delete-branch
+          gh pr merge "$GITHUB_REF_NAME" --merge
+          # --delete-branch needs a checkout to remove the remote branch, so do it directly.
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$GITHUB_REF_NAME" || echo "could not delete $GITHUB_REF_NAME"
           # A merge made with the workflow token does not start the push run itself.
           gh workflow run build-test.yml --ref master
       # Also when the build failed and the tests never ran.
