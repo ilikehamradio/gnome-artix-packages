@@ -25,6 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Version bound holds in pacman
+        run: |
+          # No real packages involved; see the script.
+          docker run --rm -v "$PWD:/w" -w /w artixlinux/artixlinux:base-devel tests/bound-test.sh /w/bound
+          { echo '```'; cat bound/*.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Build packages
         run: tests/build-packages.sh
       - uses: actions/upload-artifact@v4

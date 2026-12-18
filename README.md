@@ -50,6 +50,18 @@ Then install GNOME, GDM with the service for your init, and `gdm-artix-support`,
 
 The packages and the database are signed in CI with a key used for nothing else. `stable` holds every build that passed the automated tests on every init; nothing is promoted by hand. `staging` (same URL, ending in `staging`) holds the same builds a moment earlier.
 
+### When pacman refuses a GNOME update
+
+`gdm` and `gnome-session-sysvinit` from this repository each accept only the GNOME major version they were built and tested with: `gdm` is bound to `gnome-shell`, the session leader to `gnome-session`. Minor updates are not affected. When Artix moves to a new major (51 to 52) before the matching builds are published here, `pacman -Syu` stops before changing anything:
+
+```
+error: failed to prepare transaction (could not satisfy dependencies)
+:: installing gnome-shell (1:52.0-1) breaks dependency 'gnome-shell<1:52' required by gdm
+:: installing gnome-session (52.0-1) breaks dependency 'gnome-session<52' required by gnome-session-sysvinit
+```
+
+Nothing is broken and nothing needs fixing on your side: the system stays as it was, with a login screen that works. The builds for the new major are made and tested automatically; once they are in `stable`, the same `pacman -Syu` goes through. If it has not cleared after a day, look at the open pull requests and issues of this repository. The opposite case looks similar: our build for the new major is already out but your Artix mirror does not have that GNOME yet. pacman then says `unable to satisfy dependency 'gnome-shell>=1:52' required by gdm` and offers to skip those packages for this upgrade; answer `y`, or wait for the mirror.
+
 ### If you start your own session bus from a profile script
 
 A script in `/etc/profile.d` that starts or replaces the D-Bus session bus will break GDM logins: GNOME's session launcher runs a login shell, so the script replaces the bus after the session has connected to it. Make such a script skip GDM sessions, for example by wrapping it in `[ -z "$GDMSESSION" ]`.
@@ -112,7 +124,7 @@ From GNOME 52, GDM no longer uses accounts from `/etc/passwd` for its login scre
 | Workflow | When | What |
 |---|---|---|
 | `build-test.yml` | every push and pull request | builds the packages in a clean Artix container, runs the VM battery on every init, publishes to `staging` and then `stable` when everything passes on `master`; merges a pull request opened by `watch.yml` when its run passes |
-| `watch.yml` | hourly | opens a pull request when the leader fork moves, or when Artix moves `gdm` or `gnome-remote-desktop`; re-runs the battery when Artix updates GNOME, GDM, elogind, an init and related packages, and opens an issue if that breaks |
+| `watch.yml` | every 15 minutes; the re-run hourly | opens a pull request when the leader fork moves, when Artix moves `gdm` or `gnome-remote-desktop`, or when Artix moves to a new GNOME major version (raising the bound described under Installing); re-runs the battery when Artix updates GNOME, GDM, elogind, an init and related packages, and opens an issue if that breaks |
 | `promote.yml` | called by `build-test.yml` | copies `staging` to `stable` |
 
 The leader fork merges its own upstream hourly.

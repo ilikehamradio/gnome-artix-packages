@@ -58,6 +58,22 @@ docker run --rm \
     wanted=$(for d in $deps; do pacman -Si "$d" >/dev/null 2>&1 && echo "$d"; done)
     pacman -S --noconfirm --needed $wanted
 
+    # The version bound a package carries has to fit the GNOME it is built and
+    # tested with here; otherwise the tests would pass for a pairing pacman
+    # refuses to install. watch.yml raises the bound when Artix moves.
+    fits() { # <Artix package> <at least> <below> <our package>
+      v=$(pacman -Q "$1" | cut -d" " -f2)
+      if [ "$(vercmp "$v" "$2")" -lt 0 ] || [ "$(vercmp "$v" "$3")" -ge 0 ]; then
+        echo "ERROR: Artix has $1 $v, but $4 is bound to >=$2 and <$3" >&2; exit 1
+      fi
+    }
+    case " $build " in *" gdm "*)
+      ( . /home/builder/packages/gdm/PKGBUILD; fits gnome-shell "$_shell_min" "$_shell_max" gdm ) ;;
+    esac
+    case " $build " in *" gnome-session-sysvinit "*)
+      ( . /home/builder/packages/gnome-session-sysvinit/PKGBUILD; fits gnome-session "$_session_min" "$_session_max" gnome-session-sysvinit ) ;;
+    esac
+
     make() { # <package directory> <where its packages go>
       su builder -c "cd /home/builder/packages/$1 && makepkg --nodeps --noconfirm --cleanbuild"
       cd "/home/builder/packages/$1"

@@ -1,5 +1,6 @@
 # Maintainer: I Like Ham Radio <240007647+ilikehamradio@users.noreply.github.com>
-# Artix's gdm package with one patch, for remote login. Keep everything else
+# Artix's gdm package with one patch, for remote login, and a bound on the
+# gnome-shell version (below). Keep everything else
 # identical to https://gitea.artixlinux.org/packages/gdm so it stays a drop-in.
 # Artix maintainers:
 # Maintainer: Fabian Bornschein <fabiscafe@artixlinux.org>
@@ -11,8 +12,13 @@ pkgname=(
   gdm
   libgdm
 )
+# The gnome-shell major version this was built and tested with. The login screen
+# is gnome-shell, so pacman must not put a newer major next to this gdm before
+# our build for it exists. Raised by .github/scripts/gnome-bound.sh (watch.yml).
+_shell_min=1:51
+_shell_max=1:52
 pkgver=51.2
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc="Display manager and login screen"
 url="https://gitlab.gnome.org/GNOME/gdm"
 arch=(x86_64)
@@ -25,7 +31,8 @@ depends=(
   glib2
   glibc
   gnome-session
-  gnome-shell
+  "gnome-shell>=$_shell_min"
+  "gnome-shell<$_shell_max"
   json-glib
   keyutils
   libcanberra

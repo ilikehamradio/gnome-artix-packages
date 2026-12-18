@@ -1,14 +1,19 @@
 name: Watch upstream
 
-# Hourly: notices when the session leader fork or Artix's GNOME stack changes.
+# Notices when the session leader fork or Artix's GNOME stack changes.
 #  - leader fork moved  -> opens a pull request that bumps the pinned commit
 #  - Artix packages moved -> re-runs the battery against them; a failure opens an issue
 #  - Artix moved gdm or gnome-remote-desktop, which the remote login repository
 #    rebuilds -> opens a pull request that moves our builds to the same version
+#  - Artix moved to a new GNOME major version -> the same pull request raises the
+#    bound our gdm and session leader put on it (.github/scripts/gnome-bound.sh)
 
 on:
   schedule:
+    # The full pass, with the re-test of Artix's packages (a whole battery when they moved).
     - cron: '41 * * * *'
+    # In between, only the two cheap jobs that propose an update, so one is picked up within 15 minutes.
+    - cron: '11,26,56 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -84,11 +89,17 @@ jobs:
             [ -n "$theirs" ] || { echo "could not read Artix's $p version"; exit 1; }
             pkg=packages/$p/PKGBUILD
             ours=$(sed -n 's/^pkgver=//p' "$pkg")-$(sed -n 's/^pkgrel=//p' "$pkg")
-            # Ours is Artix's release with ".1" added, so it sorts just above it.
-            [ "$ours" != "$theirs.1" ] || continue
+            # Ours is Artix's release with ".1" (or more) added, so it sorts just above it.
+            case "$ours" in "$theirs".[0-9]*) continue ;; esac
             sed -i "s/^pkgver=.*/pkgver=${theirs%-*}/; s/^pkgrel=.*/pkgrel=${theirs##*-}.1/" "$pkg"
             changed="$changed $p-$theirs"
           done
+          # A new GNOME major in Artix: raise the bound our packages put on it.
+          shell=$(grep -E "^gnome-shell-[^-]+-[^-]+$" all.txt | head -n1); shell=${shell#gnome-shell-}
+          session=$(grep -E "^gnome-session-[^-]+-[^-]+$" all.txt | head -n1); session=${session#gnome-session-}
+          [ -n "$shell" ] && [ -n "$session" ] || { echo "could not read Artix's GNOME version"; exit 1; }
+          case "$changed" in *" gdm-"*) moved=1 ;; *) moved= ;; esac
+          changed="$changed$(GDM_MOVED=$moved .github/scripts/gnome-bound.sh "$shell" "$session")"
           [ -n "$changed" ] || { echo "Rebuilt packages match Artix."; exit 0; }
           branch=follow-artix-$(echo "$changed" | sha256sum | cut -c1-12)
           if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then exec .github/scripts/retry-proposal.sh "$branch"; fi
@@ -108,6 +119,7 @@ jobs:
           gh workflow run build-test.yml --ref "$branch"
 
   artix:
+    if: github.event.schedule != '11,26,56 * * * *'
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.versions.outputs.changed }}

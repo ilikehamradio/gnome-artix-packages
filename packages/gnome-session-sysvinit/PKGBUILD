@@ -3,8 +3,12 @@
 
 pkgname=gnome-session-sysvinit
 _commit=9427f04f5917ea8ae9852b121c5c65082720baa8
+# The gnome-session major version this was built and tested with; the leader
+# starts and stops that gnome-session's parts. Raised like gdm's _shell_min.
+_session_min=51
+_session_max=52
 pkgver=50.0.20261218
-pkgrel=3
+pkgrel=4
 pkgdesc="Init agnostic GNOME session leader, with GDM support for Artix"
 url="https://github.com/ilikehamradio/gnome-session-sysvinit"
 arch=(x86_64)
@@ -14,7 +18,8 @@ depends=(
   dbus
   elogind
   glib2
-  gnome-session
+  "gnome-session>=$_session_min"
+  "gnome-session<$_session_max"
   libgcc
   procps-ng
 )
