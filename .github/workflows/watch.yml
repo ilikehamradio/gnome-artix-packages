@@ -37,7 +37,7 @@ jobs:
         run: |
           pkg=packages/gnome-session-sysvinit/PKGBUILD
           pinned=$(sed -n 's/^_commit=//p' "$pkg")
-          head=$(git ls-remote "$LEADER" refs/heads/artix-gdm | cut -f1)
+          head=$(git ls-remote "$LEADER" refs/heads/master | cut -f1)
           [ -n "$head" ] || { echo "could not read the leader branch"; exit 1; }
           [ "$head" != "$pinned" ] || { echo "Leader unchanged ($pinned)."; exit 0; }
           branch=bump-leader-${head:0:12}
