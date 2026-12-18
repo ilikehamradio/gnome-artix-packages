@@ -148,6 +148,8 @@ jobs:
     uses: ./.github/workflows/build-test.yml
     permissions:
       contents: write
+      pull-requests: write
+      actions: write
     secrets: inherit
 
   record:
