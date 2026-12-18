@@ -7,7 +7,7 @@ name: Build and test
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -91,7 +91,7 @@ jobs:
   staging:
     # Packages that passed every variant, as a pacman repo for hands-on testing.
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write

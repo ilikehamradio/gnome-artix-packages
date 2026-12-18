@@ -26,7 +26,7 @@ Each init's user service manager is supported, and so is having none: `userspawn
 Trust the key the packages are signed with (`gnome-artix.asc` in this repository):
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/gnome-artix-packages/main/gnome-artix.asc
+curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/gnome-artix-packages/master/gnome-artix.asc
 sudo pacman-key --add gnome-artix.asc
 sudo pacman-key --lsign-key 95344B0F9B714C4C41178FCCC43771DEC5DBD0EF
 ```
@@ -111,7 +111,7 @@ From GNOME 52, GDM no longer uses accounts from `/etc/passwd` for its login scre
 
 | Workflow | When | What |
 |---|---|---|
-| `build-test.yml` | every push and pull request | builds the packages in a clean Artix container, runs the VM battery on every init, publishes to `staging` when everything passes on `main` |
+| `build-test.yml` | every push and pull request | builds the packages in a clean Artix container, runs the VM battery on every init, publishes to `staging` when everything passes on `master` |
 | `watch.yml` | hourly | opens a pull request when the leader fork moves, or when Artix moves `gdm` or `gnome-remote-desktop`; re-runs the battery when Artix updates GNOME, GDM, elogind, an init and related packages, and opens an issue if that breaks |
 | `promote.yml` | by hand | copies `staging` to `stable` |
 

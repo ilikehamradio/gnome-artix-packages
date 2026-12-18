@@ -62,7 +62,7 @@ jobs:
             echo
             echo "The VM battery was started for this branch; merge only when it is green."
           } > /tmp/body.md
-          gh pr create --head "$branch" --base main --title "gnome-session-sysvinit: update to ${head:0:12}" --body-file /tmp/body.md
+          gh pr create --head "$branch" --base master --title "gnome-session-sysvinit: update to ${head:0:12}" --body-file /tmp/body.md
           # Pull requests opened by the workflow token do not start workflows themselves.
           gh workflow run build-test.yml --ref "$branch"
 
@@ -104,7 +104,7 @@ jobs:
             echo "(https://gitea.artixlinux.org/packages/gdm, .../gnome-remote-desktop) for other changes,"
             echo "and check that the build and the remote login tests started for this branch are green."
           } > /tmp/body.md
-          gh pr create --head "$branch" --base main --title "Follow Artix:$changed" --body-file /tmp/body.md
+          gh pr create --head "$branch" --base master --title "Follow Artix:$changed" --body-file /tmp/body.md
           gh workflow run build-test.yml --ref "$branch"
 
   artix:
