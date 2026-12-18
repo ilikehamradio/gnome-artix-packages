@@ -60,6 +60,8 @@ sed -i 's/^#Enable=true/Enable=true/' /etc/gdm/custom.conf
 for u in tester; do
   id "$u" >/dev/null 2>&1 || useradd -m -G wheel,video,audio "$u"
   echo "$u:lab" | chpasswd
+  # Not a test of the keyboard: mistyped passwords from the harness must not lock the account.
+  sed -i "s/^#* *deny *=.*/deny = 0/" /etc/security/faillock.conf; grep -q "^deny = 0" /etc/security/faillock.conf || echo "deny = 0" >> /etc/security/faillock.conf
 done
 install -d -o tester -g tester /home/tester/.config/autostart
 printf '[Desktop Entry]\nType=Application\nName=marker\nExec=sh -c "echo ran >> /tmp/autostart-marker"\n' > /home/tester/.config/autostart/marker.desktop

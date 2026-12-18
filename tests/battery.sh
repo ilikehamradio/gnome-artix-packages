@@ -12,8 +12,12 @@ chk()  { local n=$1; shift; local out; if out=$("$@" 2>&1); then ok "$n"; else b
 # waitfor <seconds> <remote command>: poll until it succeeds
 waitfor() { local t=$(( $1 * SLOW )); shift; until r "$@" >/dev/null 2>&1; do t=$((t-2)); [ "$t" -le 0 ] && return 1; sleep 2; done; }
 password() { $V key ret; nap 2; $V type lab; $V key ret; }
-login()  { password; waitfor 90 '[ $(pgrep -u tester -c -f "/usr/lib/gsd-") -ge 12 ]' || return 1; nap 8; }
+# Typed keys reach a slow VM garbled now and then, so anything that types the
+# password is tried again when it shows no effect. Three wrong passwords would
+# lock the account for ten minutes; provision-vm.sh turns that off.
+login()  { local n; for n in 1 2 3; do password; waitfor 60 '[ $(pgrep -u tester -c -f "/usr/lib/gsd-") -ge 12 ]' && { nap 8; return 0; }; $V key esc; nap 3; done; return 1; }
 locked() { r "insess gdbus call --session -d org.gnome.ScreenSaver -o /org/gnome/ScreenSaver -m org.gnome.ScreenSaver.GetActive | grep -q $1"; }
+unlock() { local n; for n in 1 2 3; do password; nap 5; locked false && return 0; $V key esc; nap 3; done; return 1; }
 greeter_up='pgrep -u gdm-greeter -x gnome-shell && [ $(pgrep -u gdm-greeter -c -f "/usr/lib/gsd-") -ge 12 ]'
 user_gone='[ $(ps -u tester -o pid= | wc -l) = 0 ]'
 same_session='[ "$(cat /proc/$(pgrep -u tester -x %s | head -n1)/cgroup)" = "$(cat /proc/$(pgrep -u tester -x gnome-shell)/cgroup)" ]'
@@ -60,7 +64,7 @@ chk "usb: eject works"                                 r 'insess gio mount -e /r
 $V qmp "{\"execute\":\"device_del\",\"arguments\":{\"id\":\"s$$\"}}" >/dev/null
 r 'insess gdbus call --session -d org.gnome.ScreenSaver -o /org/gnome/ScreenSaver -m org.gnome.ScreenSaver.Lock' >/dev/null; nap 4
 chk "lock: screen locks"                               locked true
-password; nap 5
+unlock
 chk "lock: password unlocks"                           locked false
 r '(sleep 1; loginctl suspend) >/dev/null 2>&1 &'; nap 8
 [ "$($V status)" = suspended ] && ok "suspend: machine sleeps" || bad "suspend: machine sleeps" "status=$($V status)"
@@ -69,7 +73,7 @@ chk "resume: shell survives"                           r 'pgrep -u tester -x gno
 chk "resume: session locked"                           locked true
 waitfor 30 'nmcli -t dev | grep -q ":ethernet:connected"'
 chk "resume: network back"                             r 'nmcli -t dev | grep -q ":ethernet:connected"'
-password; nap 5
+unlock
 $V shot "$L-2-session" >/dev/null
 r 'insess gnome-session-quit --logout --no-prompt' >/dev/null
 waitfor 60 "$greeter_up && $user_gone"; nap 4
@@ -93,7 +97,7 @@ waitfor 90 "$gdm_restarted && $greeter_up && $greeter_shown"; nap 4
 chk "gdm crash: GDM is restarted and shows a greeter" r "$gdm_restarted && $greeter_shown"
 chk "gdm crash: desktop survives"                      r 'pgrep -u tester -x gnome-shell'
 $V shot "$L-4-gdm-crash" >/dev/null
-password; waitfor 30 "$desktop_shown"; nap 4
+for n in 1 2 3; do password; waitfor 30 "$desktop_shown" && break; $V key esc; nap 3; done; nap 4
 chk "gdm crash: logging in returns to the desktop"     r "$desktop_shown"
 chk "gdm crash: no second desktop was started"         r '[ $(pgrep -u tester -c -x gnome-shell) = 1 ] && [ $(loginctl list-sessions --no-legend | grep -c " tester  *seat0 ") = 1 ]'
 chk "gdm crash: desktop is unlocked"                   locked false
