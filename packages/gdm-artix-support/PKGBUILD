@@ -2,7 +2,7 @@
 
 pkgname=gdm-artix-support
 pkgver=3
-pkgrel=1
+pkgrel=2
 pkgdesc="What GDM needs to run on Artix without systemd: login screen accounts, session bus setup and recovery after a GDM restart"
 url="https://github.com/ilikehamradio/gnome-artix-packages"
 arch=(any)

@@ -7,7 +7,7 @@
 
 pkgname=gnome-remote-desktop
 pkgver=51.1
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc="GNOME Remote Desktop server, with remote login through GDM on elogind"
 url="https://gitlab.gnome.org/GNOME/gnome-remote-desktop"
 arch=(x86_64)

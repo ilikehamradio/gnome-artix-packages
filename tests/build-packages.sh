@@ -7,12 +7,15 @@
 #   LEADER_DIR=<checkout>  build the session leader from a local working tree
 #                          (uncommitted changes included) instead of the pinned commit
 #   ONLY="<package>..."    build only these; the others are kept from out/
+#   released/<file>        a package file already published under the same name; it
+#                          replaces the fresh build, so a version is never shipped
+#                          as two different files (pacman would reject the second)
 #   NEXT=1                 also build GDM's main branch (tests/gdm-next) into
 #                          out/next/, for "run.sh <init> <variant> next"
 # Source checkouts are kept in tests/.vm/src between runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p out tests/.vm/src
+mkdir -p out tests/.vm/src released
 leader=()
 [ -z "${LEADER_DIR:-}" ] || leader=(-v "$(cd "$LEADER_DIR" && pwd):/leader:ro")
 docker run --rm \
@@ -21,6 +24,7 @@ docker run --rm \
   -v "$PWD/tests/gdm-next:/gdm-next:ro" \
   -v "$PWD/tests/.vm/src:/src" \
   -v "$PWD/out:/out" \
+  -v "$PWD/released:/released:ro" \
   "${leader[@]}" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e ONLY="${ONLY:-}" -e NEXT="${NEXT:-}" \
   artixlinux/artixlinux:base-devel bash -euxc '
@@ -77,6 +81,10 @@ docker run --rm \
     make() { # <package directory> <where its packages go>
       su builder -c "cd /home/builder/packages/$1 && makepkg --nodeps --noconfirm --cleanbuild"
       cd "/home/builder/packages/$1"
+      # Same file name as a published package: ship the published bytes.
+      for f in *.pkg.tar.zst; do
+        if [ -f "/released/$f" ]; then echo "== $f is already published; reusing that file"; cp "/released/$f" "$f"; fi
+      done
       for f in *.pkg.tar.zst; do
         echo "== $f"
         # Nothing we ship may link against libsystemd.

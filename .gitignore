@@ -4,3 +4,4 @@ out/
 packages/*/src/
 packages/*/pkg/
 packages/*/gnome-session-sysvinit/
+released/

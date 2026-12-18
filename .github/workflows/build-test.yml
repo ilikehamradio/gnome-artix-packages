@@ -30,6 +30,15 @@ jobs:
           # No real packages involved; see the script.
           docker run --rm -v "$PWD:/w" -w /w artixlinux/artixlinux:base-devel tests/bound-test.sh /w/bound
           { echo '```'; cat bound/*.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch the published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # build-packages.sh ships these in place of a rebuild with the same version.
+          mkdir -p released
+          gh release download stable -p "*.pkg.tar.zst" -D released || echo "no stable release yet"
+          ls released
       - name: Build packages
         run: tests/build-packages.sh
       - uses: actions/upload-artifact@v4
