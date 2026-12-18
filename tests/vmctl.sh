@@ -6,7 +6,11 @@
 # each has its own disk, sockets and forwarded ports (SSH 22630+n, RDP 33890+n).
 # LAB_WRITE_LIMIT (bytes per second) caps what a VM writes to its disk, for hosts
 # whose drive cannot keep up with several VMs installing packages at once.
-D="$(cd "$(dirname "$0")" && pwd)"; V="$D/.vm"; I=${LAB_INSTANCE:-0}
+# tests/.vm/local.env, if there is one, sets this machine's own defaults for the
+# LAB_ variables (it is not in git); what the caller exports still wins.
+D="$(cd "$(dirname "$0")" && pwd)"; V="$D/.vm"
+[ ! -f "$V/local.env" ] || . "$V/local.env"
+I=${LAB_INSTANCE:-0}
 PORT=$((22630 + I)); RDP=$((33890 + I))
 SSHOPTS=(-q -i "$V/id_lab" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR)
 qmp() { { echo '{"execute":"qmp_capabilities"}'; cat; sleep 0.5; } | socat - UNIX-CONNECT:"$V/qmp-$I.sock"; }
