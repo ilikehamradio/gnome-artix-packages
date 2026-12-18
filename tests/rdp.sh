@@ -5,12 +5,16 @@
 #   rdp.sh connect            start a client (user rdpuser, password rdppass)
 #   rdp.sh alive              is the client still connected?
 #   rdp.sh type <text> | key <xdotool key> | shot <name> | log | disconnect | down
+# The client gets an empty Kerberos configuration. With the container's stock
+# krb5.conf it asks a KDC on the internet for a ticket before it falls back to
+# NTLM, and where that gets no answer the service gives up on the client (30
+# seconds) first: a client that connects and never gets a login screen.
 cd "$(dirname "$0")"
 I=${LAB_INSTANCE:-0}; C=gnome-artix-rdp-$I; PORT=$(./vmctl.sh rdpport)
 # The containers share the host network, and with it X11's abstract sockets,
 # so each instance needs a display number of its own.
 X=$((90 + I))
-x() { docker exec -e DISPLAY=:$X "$C" "$@"; }
+x() { docker exec -e DISPLAY=:$X -e KRB5_CONFIG="${LAB_KRB5:-/dev/null}" "$C" "$@"; }
 case "$1" in
 up)
   docker inspect "$C" >/dev/null 2>&1 && exit 0
