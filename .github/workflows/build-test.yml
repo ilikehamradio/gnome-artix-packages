@@ -181,7 +181,7 @@ jobs:
   land:
     # The run watch.yml starts for a pull request it opened. Green: merge it and
     # start the run on master that publishes. Red: say so on the pull request.
-    needs: test
+    needs: [build, test]
     if: always() && github.event_name == 'workflow_dispatch' && (startsWith(github.ref_name, 'bump-leader-') || startsWith(github.ref_name, 'follow-artix-'))
     runs-on: ubuntu-latest
     permissions:
@@ -201,8 +201,8 @@ jobs:
           gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$GITHUB_REF_NAME" || echo "could not delete $GITHUB_REF_NAME"
           # A merge made with the workflow token does not start the push run itself.
           gh workflow run build-test.yml --ref master
-      # Also when the build failed and the tests never ran.
+      # A failed build skips the tests. A cancelled build or battery is not a failure.
       - name: Report the failure
-        if: needs.test.result != 'success' && !cancelled()
+        if: ${{ !cancelled() && (needs.build.result == 'failure' || needs.test.result == 'failure') }}
         run: |
           gh pr comment "$GITHUB_REF_NAME" --body "The build or the VM battery failed, so this was not merged: $RUN_URL"
